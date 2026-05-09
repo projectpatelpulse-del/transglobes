@@ -1,5 +1,6 @@
 const admin = require('../config/firebase');
 const jwt = require('jsonwebtoken');
+const sessionBlacklist = require('../utils/sessionBlacklist');
 
 console.log("!!! AUTH MIDDLEWARE LOADED !!!");
 
@@ -87,6 +88,10 @@ const verifyToken = async (req, res, next) => {
 
     if (!token) {
         return res.status(401).json({ message: 'No token provided' });
+    }
+
+    if (sessionBlacklist.has(token)) {
+        return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
     }
 
     // Legacy env‑guarded bypass (kept for backwards compatibility)

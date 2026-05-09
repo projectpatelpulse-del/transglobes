@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../domain/models/user_model.dart';
+import '../providers/user_provider.dart';
 import '../widgets/admin_user_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/network_avatar.dart';
-import '../providers/user_provider.dart';
-import '../../domain/models/user_model.dart';
+import '../controllers/user_list_controller.dart';
+import '../../data/models/request/user_list_request.dart';
+import '../../data/models/response/user_list_response.dart';
 
 class UsersScreen extends ConsumerStatefulWidget {
   const UsersScreen({super.key});
@@ -19,6 +22,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(userListControllerProvider.notifier).getUsers(UserListRequest());
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -26,9 +37,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredUsers = ref.watch(filteredUsersProvider);
+    final usersAsync = ref.watch(userListControllerProvider);
     final currentFilter = ref.watch(userFilterProvider);
-    final usersAsyncValue = ref.watch(usersProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -61,7 +71,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 contentPadding: const EdgeInsets.symmetric(vertical: 0),
               ),
               onChanged: (value) {
-                // Implement search logic if needed
+                ref.read(userSearchProvider.notifier).updateQuery(value);
               },
             ),
           ),
@@ -77,13 +87,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           children: [
             _buildFilterChips(currentFilter),
             Expanded(
-              child: usersAsyncValue.when(
-                data: (_) {
+              child: usersAsync.when(
+                data: (response) {
                   return RefreshIndicator(
                     onRefresh: () async {
-                      ref.invalidate(usersProvider);
-                      ref.invalidate(systemLogsProvider);
-                      ref.invalidate(platformOverviewProvider);
+                      await ref.read(userListControllerProvider.notifier).getUsers(UserListRequest());
                     },
                     child: ListView(
                       padding: const EdgeInsets.symmetric(
@@ -91,7 +99,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                         vertical: 8,
                       ),
                       children: [
-                        if (filteredUsers.isEmpty)
+                        if (response.users.isEmpty)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 32),
                             child: Center(
@@ -104,7 +112,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                             ),
                           )
                         else
-                          ...filteredUsers.map(
+                          ...response.users.map(
                             (user) => Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _buildUserCard(user),
@@ -217,14 +225,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     );
   }
 
-  Widget _buildUserCard(AppUser user) {
+  Widget _buildUserCard(UserData user) {
     return AdminUserCard(
       user: user,
       onViewProfile: () => _showUserDetails(context, user),
     );
   }
 
-  void _showUserDetails(BuildContext context, AppUser user) {
+  void _showUserDetails(BuildContext context, UserData user) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -255,8 +263,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       child: Stack(
                         alignment: Alignment.bottomRight,
                         children: [
-                          NetworkAvatarBox(
-                            imageUrl: user.imageUrl,
+                           NetworkAvatarBox(
+                            imageUrl: 'https://images.unsplash.com/photo-1633332755192-727a05c4013d?w=200&q=80',
                             name: user.name,
                             size: 100,
                             shape: BoxShape.circle,
@@ -267,7 +275,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                             width: 24,
                             height: 24,
                             decoration: BoxDecoration(
-                              color: user.status == UserStatus.active
+                              color: user.status == 'active'
                                   ? AppTheme.success
                                   : AppTheme.textSecondaryLight,
                               shape: BoxShape.circle,
@@ -304,14 +312,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          "Account Type",
+                          "Total Rides",
                           style: TextStyle(
                             color: AppTheme.textMutedLight,
                             fontSize: 16,
                           ),
                         ),
                         Text(
-                          user.type.name.toUpperCase(),
+                          user.totalRides.toString(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
@@ -325,16 +333,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          "Wallet Balance",
+                          "Phone",
                           style: TextStyle(
                             color: AppTheme.textMutedLight,
                             fontSize: 16,
                           ),
                         ),
                         Text(
-                          NumberFormat.currency(
-                            symbol: '\$',
-                          ).format(user.walletBalance),
+                          user.phone,
                           style: const TextStyle(
                             color: AppTheme.primaryColor,
                             fontSize: 16,
@@ -348,14 +354,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          "Last Active",
+                          "Joined At",
                           style: TextStyle(
                             color: AppTheme.textMutedLight,
                             fontSize: 16,
                           ),
                         ),
                         Text(
-                          user.lastActive ?? "N/A",
+                          user.joinedAt,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,

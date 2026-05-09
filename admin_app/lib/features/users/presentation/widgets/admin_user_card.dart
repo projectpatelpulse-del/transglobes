@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../domain/models/user_model.dart';
+import '../../data/models/response/user_list_response.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/community_card.dart';
 import '../../../support/presentation/screens/chat_screen.dart';
 
 class AdminUserCard extends StatelessWidget {
-  final AppUser user;
+  final UserData user;
   final VoidCallback onViewProfile;
 
   const AdminUserCard({
@@ -17,10 +17,10 @@ class AdminUserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CommunityCard(
-      imageUrl: user.imageUrl,
+      imageUrl: 'https://images.unsplash.com/photo-1633332755192-727a05c4013d?w=200&q=80',
       name: user.name,
       subtitle: user.email,
-      avatarBorderColor: user.status == UserStatus.active 
+      avatarBorderColor: user.status == 'active' 
           ? AppTheme.success 
           : AppTheme.textMutedLight,
       onChat: () {
@@ -28,9 +28,9 @@ class AdminUserCard extends StatelessWidget {
           context,
           MaterialPageRoute(
             builder: (context) => ChatScreen(
-              receiverId: user.id,
+              receiverId: user.userId,
               receiverName: user.name,
-              receiverImage: user.imageUrl,
+              receiverImage: 'https://images.unsplash.com/photo-1633332755192-727a05c4013d?w=200&q=80',
             ),
           ),
         );

@@ -1,52 +1,22 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../../core/network/dio_provider.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../drivers/domain/models/driver_model.dart';
-import '../../../drivers/presentation/providers/driver_provider.dart';
-
-final pendingRideRequestsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final dio = ref.watch(dioProvider);
-  final endpoints = <String>[
-    'ride/rides/pending',
-    'ride/rides',
-  ];
-
-  for (final endpoint in endpoints) {
-    try {
-      final response = await dio.get(endpoint);
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        final body = Map<String, dynamic>.from(response.data as Map);
-        if (body['success'] == true && body['data'] is List) {
-          final data = (body['data'] as List)
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList();
-          if (endpoint == 'ride/rides') {
-            return data
-                .where((ride) => (ride['status']?.toString().toLowerCase() ?? '') == 'pending')
-                .toList();
-          }
-          return data;
-        }
-      }
-    } on DioException {
-      continue;
-    }
-  }
-
-  return <Map<String, dynamic>>[];
-});
+import '../../data/models/request/booking_list_request.dart';
+import '../../data/models/response/booking_list_response.dart';
+import '../controllers/booking_list_controller.dart';
+import '../../../drivers/presentation/controllers/driver_list_controller.dart';
+import '../../../drivers/data/models/response/driver_list_response.dart';
+import '../../../../core/network/dio_provider.dart';
+import 'package:dio/dio.dart';
 
 class BookingsQueueScreen extends ConsumerWidget {
   const BookingsQueueScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ridesAsync = ref.watch(pendingRideRequestsProvider);
+    final bookingsAsync = ref.watch(bookingListControllerProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.pageBackground,
@@ -63,20 +33,20 @@ class BookingsQueueScreen extends ConsumerWidget {
         elevation: 0,
         actions: [
           IconButton(
-            onPressed: () => ref.invalidate(pendingRideRequestsProvider),
+            onPressed: () => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
             icon: const Icon(Icons.refresh, color: AppTheme.textPrimaryDark),
           ),
         ],
       ),
-      body: ridesAsync.when(
-        data: (rides) => rides.isEmpty
+      body: bookingsAsync.when(
+        data: (response) => response.bookings.isEmpty
             ? const _EmptyState()
             : RefreshIndicator(
-                onRefresh: () async => ref.invalidate(pendingRideRequestsProvider),
+                onRefresh: () async => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
                 child: ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                  itemCount: rides.length,
-                  itemBuilder: (context, index) => _RideQueueCard(ride: rides[index]),
+                  itemCount: response.bookings.length,
+                  itemBuilder: (context, index) => _RideQueueCard(ride: response.bookings[index]),
                 ),
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -98,7 +68,7 @@ class BookingsQueueScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => ref.invalidate(pendingRideRequestsProvider),
+                onPressed: () => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
                 child: const Text('Retry'),
               ),
             ],
@@ -136,19 +106,16 @@ class _EmptyState extends StatelessWidget {
 }
 
 class _RideQueueCard extends StatelessWidget {
-  final Map<String, dynamic> ride;
+  final BookingData ride;
 
   const _RideQueueCard({required this.ride});
 
   @override
   Widget build(BuildContext context) {
-    final createdAt = DateTime.tryParse(ride['createdAt']?.toString() ?? '') ?? DateTime.now();
-    final rideId = _stringValue(ride['rideId'] ?? ride['id'] ?? ride['_id']);
-    final fare = _doubleValue(ride['fare']);
-    final distance = ride['distance']?.toString().trim() ?? '';
-    final rideMode = ride['rideMode']?.toString().trim().isNotEmpty == true
-        ? ride['rideMode'].toString()
-        : 'Ride';
+    final createdAt = DateTime.tryParse(ride.createdAt) ?? DateTime.now();
+    final rideId = ride.bookingId;
+    final fare = ride.fare;
+    final rideMode = ride.type;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -173,25 +140,20 @@ class _RideQueueCard extends StatelessWidget {
                   ),
                 ),
               ),
-              _badge('PENDING', const Color(0xFFFBBF24)),
+              _statusBadge(ride.status),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            _stringValue(ride['userName'], 'Customer'),
+            ride.userId,
             style: const TextStyle(color: AppTheme.textPrimaryDark, fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _stringValue(ride['phone']),
-            style: TextStyle(color: Colors.grey[400], fontSize: 12),
           ),
           const SizedBox(height: 14),
           _routeRow(
             Icons.trip_origin,
-            _stringValue(ride['pick'], 'Pickup'),
+            ride.pickup,
             Icons.location_on_outlined,
-            _stringValue(ride['drop'], 'Dropoff'),
+            ride.drop,
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -199,7 +161,6 @@ class _RideQueueCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               _chip(Icons.directions_car_outlined, rideMode),
-              if (distance.isNotEmpty) _chip(Icons.route_outlined, distance),
               _chip(Icons.payments_outlined, '₹${fare.toStringAsFixed(0)}'),
               _chip(Icons.schedule_outlined, DateFormat('MMM dd, hh:mm a').format(createdAt)),
             ],
@@ -225,6 +186,36 @@ class _RideQueueCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _statusBadge(String status) {
+    Color color;
+    String text = status.toUpperCase();
+
+    switch (status.toLowerCase()) {
+      case 'pending':
+        color = const Color(0xFFFBBF24); // Orange
+        break;
+      case 'confirmed':
+      case 'accepted':
+        color = Colors.green;
+        break;
+      case 'processing':
+      case 'in_transit':
+        color = Colors.blue;
+        break;
+      case 'delivered':
+      case 'completed':
+        color = Colors.teal;
+        break;
+      case 'cancelled':
+        color = Colors.red;
+        break;
+      default:
+        color = Colors.grey;
+    }
+
+    return _badge(text, color);
   }
 
   Widget _badge(String text, Color color) {
@@ -320,7 +311,7 @@ class _RideQueueCard extends StatelessWidget {
           builder: (context, scrollController) {
             return Consumer(
               builder: (context, ref, _) {
-                final driversAsync = ref.watch(driversProvider);
+                final driversAsync = ref.watch(driverListControllerProvider);
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   child: Column(
@@ -349,19 +340,14 @@ class _RideQueueCard extends StatelessWidget {
                       const SizedBox(height: 16),
                       Expanded(
                         child: driversAsync.when(
-                          data: (drivers) {
-                            if (drivers.isEmpty) {
+                          data: (response) {
+                            if (response.drivers.isEmpty) {
                               return const Center(
                                 child: Text('No drivers found', style: TextStyle(color: Colors.white70)),
                               );
                             }
 
-                            final sortedDrivers = [...drivers]
-                              ..sort((a, b) {
-                                final onlineA = (a.isOnline ?? false) ? 1 : 0;
-                                final onlineB = (b.isOnline ?? false) ? 1 : 0;
-                                return onlineB.compareTo(onlineA);
-                              });
+                            final sortedDrivers = response.drivers;
 
                             return ListView.separated(
                               controller: scrollController,
@@ -400,19 +386,19 @@ class _RideQueueCard extends StatelessWidget {
     );
   }
 
-  Future<void> _assignDriver(BuildContext context, WidgetRef ref, Driver driver) async {
+  Future<void> _assignDriver(BuildContext context, WidgetRef ref, DriverData driver) async {
     try {
       final dio = ref.read(dioProvider);
-      final rideId = _stringValue(ride['rideId'] ?? ride['id'] ?? ride['_id']);
+      final rideId = ride.bookingId;
       final response = await dio.put(
-        'ride/rides/$rideId/assign',
+        'admin/bookings/$rideId',
         data: {
-          'driverId': driver.id,
+          'driverId': driver.driverId,
         },
       );
 
       if (response.statusCode == 200) {
-        ref.invalidate(pendingRideRequestsProvider);
+        ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride'));
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -463,7 +449,7 @@ class _RideQueueCard extends StatelessWidget {
 }
 
 class _DriverTile extends StatelessWidget {
-  final Driver driver;
+  final DriverData driver;
   final VoidCallback onAssign;
 
   const _DriverTile({
@@ -473,8 +459,7 @@ class _DriverTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOnline = driver.isOnline ?? false;
-    final statusColor = isOnline ? Colors.greenAccent : Colors.orangeAccent;
+    final statusColor = driver.status == 'approved' ? Colors.greenAccent : Colors.orangeAccent;
 
     return Container(
       decoration: BoxDecoration(
@@ -496,9 +481,9 @@ class _DriverTile extends StatelessWidget {
         ),
         subtitle: Text(
           [
-            driver.vehicleInfo ?? 'Driver',
-            driver.mobileNumber ?? '',
-            isOnline ? 'Online' : 'Offline',
+            driver.vehicleType,
+            driver.phone,
+            driver.status,
           ].where((item) => item.trim().isNotEmpty).join(' • '),
           style: TextStyle(color: Colors.grey[400], fontSize: 12),
         ),

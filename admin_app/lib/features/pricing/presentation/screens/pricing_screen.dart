@@ -1,18 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../data/models/response/pricing_rule_list_response.dart';
+import '../controllers/pricing_rule_list_controller.dart';
 import '../../../../core/network/dio_provider.dart';
-
-// ─── Pricing Config Provider ──────────────────────────────
-final pricingConfigsProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final dio = ref.watch(dioProvider);
-  final response = await dio.get('admin/pricing');
-  if (response.data['success'] == true) {
-    return List<Map<String, dynamic>>.from(response.data['data']);
-  }
-  return [];
-});
 
 // ─── Pricing Management Screen ───────────────────────────────────────────────
 class PricingScreen extends ConsumerWidget {
@@ -20,7 +11,7 @@ class PricingScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final configsAsync = ref.watch(pricingConfigsProvider);
+    final rulesAsync = ref.watch(pricingRuleListControllerProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.pageBackground,
@@ -37,7 +28,7 @@ class PricingScreen extends ConsumerWidget {
         ),
         actions: [
           IconButton(
-            onPressed: () => ref.invalidate(pricingConfigsProvider),
+            onPressed: () => ref.read(pricingRuleListControllerProvider.notifier).getRules(),
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
@@ -46,8 +37,8 @@ class PricingScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: configsAsync.when(
-        data: (configs) => configs.isEmpty
+      body: rulesAsync.when(
+        data: (response) => response.rules.isEmpty
             ? Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -55,24 +46,25 @@ class PricingScreen extends ConsumerWidget {
                     const Icon(Icons.price_change_outlined,
                         color: AppTheme.textMutedLight, size: 64),
                     const SizedBox(height: 16),
-                    const Text('No pricing configs yet',
+                    const Text('No pricing rules yet',
                         style: TextStyle(color: AppTheme.textSecondaryDark)),
                     const SizedBox(height: 12),
                     ElevatedButton.icon(
                       onPressed: () => _showCreateDialog(context, ref),
                       icon: const Icon(Icons.add),
-                      label: const Text('Create Default Config'),
+                      label: const Text('Create New Rule'),
                       style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryColor),
+                          backgroundColor: AppTheme.primaryColor,
+                          foregroundColor: Colors.white),
                     ),
                   ],
                 ),
               )
             : ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: configs.length,
+                itemCount: response.rules.length,
                 itemBuilder: (context, i) =>
-                    _PricingConfigCard(config: configs[i]),
+                    _PricingConfigCard(rule: response.rules[i]),
               ),
         loading: () =>
             const Center(child: CircularProgressIndicator(color: AppTheme.primaryColor)),
@@ -88,7 +80,7 @@ class PricingScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (_) => _CreatePricingDialog(onSaved: () {
-        ref.invalidate(pricingConfigsProvider);
+        ref.read(pricingRuleListControllerProvider.notifier).getRules();
       }),
     );
   }
@@ -96,13 +88,12 @@ class PricingScreen extends ConsumerWidget {
 
 // ─── Pricing Config Card ──────────────────────────────────────────────────────
 class _PricingConfigCard extends ConsumerWidget {
-  final Map<String, dynamic> config;
-  const _PricingConfigCard({required this.config});
+  final PricingRuleData rule;
+  const _PricingConfigCard({required this.rule});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isActive = config['isActive'] == true;
-    final logistics = config['logistics'] as Map<String, dynamic>? ?? {};
+    final isActive = rule.status == 'active';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -111,7 +102,7 @@ class _PricingConfigCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isActive
-              ? AppTheme.primaryColor.withValues(alpha: 0.5)
+              ? AppTheme.primaryColor.withOpacity(0.5)
               : AppTheme.lineSoft,
           width: isActive ? 1.5 : 1,
         ),
@@ -121,7 +112,7 @@ class _PricingConfigCard extends ConsumerWidget {
             const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         leading: CircleAvatar(
           backgroundColor: isActive
-              ? AppTheme.primaryColor.withValues(alpha: 0.16)
+              ? AppTheme.primaryColor.withOpacity(0.16)
               : const Color(0xFFEFF2F7),
           child: Icon(Icons.price_change_outlined,
               color: isActive ? AppTheme.primaryColor : AppTheme.textSecondaryDark,
@@ -129,7 +120,7 @@ class _PricingConfigCard extends ConsumerWidget {
         ),
         title: Row(
           children: [
-            Text(config['name'] ?? 'Config',
+            Text(rule.name,
                 style: const TextStyle(
                     color: AppTheme.textPrimaryDark, fontWeight: FontWeight.bold)),
             const SizedBox(width: 8),
@@ -138,7 +129,7 @@ class _PricingConfigCard extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.15),
+                  color: Colors.green.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: const Text('ACTIVE',
@@ -150,7 +141,7 @@ class _PricingConfigCard extends ConsumerWidget {
           ],
         ),
         subtitle: Text(
-          config['city'] ?? 'All Cities',
+          '${rule.serviceType} • ${rule.city}',
           style: const TextStyle(color: AppTheme.textSecondaryDark, fontSize: 12),
         ),
         iconColor: AppTheme.textSecondaryDark,
@@ -163,65 +154,17 @@ class _PricingConfigCard extends ConsumerWidget {
               children: [
                 const Divider(color: AppTheme.lineSoft),
                 const SizedBox(height: 8),
-                const Text('Base Pricing',
-                    style: TextStyle(
-                        color: AppTheme.textSecondaryDark,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12)),
-                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _chip('Base Fare',
-                        '₹${config['baseFare'] ?? 0}'),
-                    _chip('Per KM',
-                        '₹${config['perKmCharge'] ?? 0}'),
-                    _chip('Per Min',
-                        '₹${config['perMinuteCharge'] ?? 0}'),
-                    _chip('Min Fare',
-                        '₹${config['minimumFare'] ?? 0}'),
-                    _chip('GST', '${config['gstPercent'] ?? 18}%'),
-                    _chip('Platform Fee',
-                        '${config['platformFeePercent'] ?? 0}%'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text('Surcharges',
-                    style: TextStyle(
-                        color: AppTheme.textSecondaryDark,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _chip('Night Multiplier',
-                        '${config['nightChargeMultiplier'] ?? 1.0}x'),
-                    _chip('Peak Multiplier',
-                        '${config['peakHourMultiplier'] ?? 1.0}x'),
-                    _chip('Toll',
-                        '₹${config['tollCharges'] ?? 0}'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text('Logistics Pricing',
-                    style: TextStyle(
-                        color: AppTheme.textSecondaryDark,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _chip('Logistics Base',
-                        '₹${logistics['baseFare'] ?? 0}'),
-                    _chip('Per KM',
-                        '₹${logistics['perKmCharge'] ?? 0}'),
-                    _chip('Helper/Person',
-                        '₹${logistics['helperCostPerPerson'] ?? 0}'),
+                    _chip('Multiplier',
+                        '${rule.multiplier}x'),
+                    _chip('Active Hours',
+                        rule.activeHours),
+                    if (rule.activeDays != null)
+                      _chip('Active Days',
+                          rule.activeDays!.join(', ')),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -255,6 +198,12 @@ class _PricingConfigCard extends ConsumerWidget {
                           ),
                         ),
                       ),
+                    if (isActive) const Spacer(),
+                    IconButton(
+                      onPressed: () => _delete(context, ref),
+                      icon: const Icon(Icons.delete_outline, color: AppTheme.danger),
+                      tooltip: 'Delete Rule',
+                    ),
                   ],
                 ),
               ],
@@ -292,8 +241,8 @@ class _PricingConfigCard extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (_) => _CreatePricingDialog(
-        existing: config,
-        onSaved: () => ref.invalidate(pricingConfigsProvider),
+        existing: rule.toJson(),
+        onSaved: () => ref.read(pricingRuleListControllerProvider.notifier).getRules(),
       ),
     );
   }
@@ -301,9 +250,49 @@ class _PricingConfigCard extends ConsumerWidget {
   Future<void> _activate(BuildContext context, WidgetRef ref) async {
     try {
       final dio = ref.read(dioProvider);
-      await dio.put('admin/pricing/${config['_id']}',
+      final ruleId = rule.ruleId.isNotEmpty ? rule.ruleId : (rule.toJson()['_id'] ?? '');
+      await dio.put('admin/pricing-rules/$ruleId',
           data: {'isActive': true});
-      ref.invalidate(pricingConfigsProvider);
+      ref.read(pricingRuleListControllerProvider.notifier).getRules();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final bool confirm = await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.backgroundColorDark,
+        title: const Text('Delete Rule', style: TextStyle(color: Colors.white)),
+        content: const Text('Are you sure you want to delete this pricing rule?', style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: AppTheme.danger))),
+        ],
+      ),
+    ) ?? false;
+
+    if (!confirm) return;
+
+    try {
+      final dio = ref.read(dioProvider);
+      final ruleId = rule.ruleId.isNotEmpty ? rule.ruleId : (rule.toJson()['_id'] ?? '');
+      print('>>> Deleting rule with ID: "$ruleId" | Raw JSON: ${rule.toJson()}');
+      if (ruleId.isEmpty) {
+        throw Exception('Rule ID is empty! Cannot delete.');
+      }
+      await dio.delete('admin/pricing-rules/$ruleId');
+      ref.read(pricingRuleListControllerProvider.notifier).getRules();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pricing rule deleted'), backgroundColor: Colors.green),
+        );
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -328,18 +317,9 @@ class _CreatePricingDialog extends ConsumerStatefulWidget {
 class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
   final _nameCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
-  final _baseFareCtrl = TextEditingController(text: '0');
-  final _perKmCtrl = TextEditingController(text: '0');
-  final _perMinCtrl = TextEditingController(text: '0');
-  final _minFareCtrl = TextEditingController(text: '0');
-  final _gstCtrl = TextEditingController(text: '18');
-  final _platformFeeCtrl = TextEditingController(text: '0');
-  final _tollCtrl = TextEditingController(text: '0');
-  final _nightMultCtrl = TextEditingController(text: '1.0');
-  final _peakMultCtrl = TextEditingController(text: '1.0');
-  final _logBaseCtrl = TextEditingController(text: '0');
-  final _logPerKmCtrl = TextEditingController(text: '0');
-  final _helperCostCtrl = TextEditingController(text: '0');
+  final _serviceTypeCtrl = TextEditingController();
+  final _multiplierCtrl = TextEditingController(text: '1.0');
+  final _hoursCtrl = TextEditingController();
   bool _saving = false;
 
   @override
@@ -347,33 +327,21 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
     super.initState();
     if (widget.existing != null) {
       final e = widget.existing!;
-      final l = e['logistics'] as Map<String, dynamic>? ?? {};
       _nameCtrl.text = e['name'] ?? '';
-      _cityCtrl.text = e['city'] ?? 'All';
-      _baseFareCtrl.text = (e['baseFare'] ?? 0).toString();
-      _perKmCtrl.text = (e['perKmCharge'] ?? 0).toString();
-      _perMinCtrl.text = (e['perMinuteCharge'] ?? 0).toString();
-      _minFareCtrl.text = (e['minimumFare'] ?? 0).toString();
-      _gstCtrl.text = (e['gstPercent'] ?? 18).toString();
-      _platformFeeCtrl.text = (e['platformFeePercent'] ?? 0).toString();
-      _tollCtrl.text = (e['tollCharges'] ?? 0).toString();
-      _nightMultCtrl.text = (e['nightChargeMultiplier'] ?? 1.0).toString();
-      _peakMultCtrl.text = (e['peakHourMultiplier'] ?? 1.0).toString();
-      _logBaseCtrl.text = (l['baseFare'] ?? 0).toString();
-      _logPerKmCtrl.text = (l['perKmCharge'] ?? 0).toString();
-      _helperCostCtrl.text = (l['helperCostPerPerson'] ?? 0).toString();
+      _cityCtrl.text = e['city'] ?? '';
+      _serviceTypeCtrl.text = e['serviceType'] ?? '';
+      _multiplierCtrl.text = (e['multiplier'] ?? 1.0).toString();
+      _hoursCtrl.text = e['activeHours'] ?? '';
     }
   }
 
   @override
   void dispose() {
-    for (final c in [
-      _nameCtrl, _cityCtrl, _baseFareCtrl, _perKmCtrl, _perMinCtrl,
-      _minFareCtrl, _gstCtrl, _platformFeeCtrl, _tollCtrl, _nightMultCtrl,
-      _peakMultCtrl, _logBaseCtrl, _logPerKmCtrl, _helperCostCtrl,
-    ]) {
-      c.dispose();
-    }
+    _nameCtrl.dispose();
+    _cityCtrl.dispose();
+    _serviceTypeCtrl.dispose();
+    _multiplierCtrl.dispose();
+    _hoursCtrl.dispose();
     super.dispose();
   }
 
@@ -383,28 +351,19 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
     try {
       final dio = ref.read(dioProvider);
       final data = {
-        'name': _nameCtrl.text.trim(),
-        'city': _cityCtrl.text.trim().isEmpty ? 'All' : _cityCtrl.text.trim(),
-        'baseFare': double.tryParse(_baseFareCtrl.text) ?? 0,
-        'perKmCharge': double.tryParse(_perKmCtrl.text) ?? 0,
-        'perMinuteCharge': double.tryParse(_perMinCtrl.text) ?? 0,
-        'minimumFare': double.tryParse(_minFareCtrl.text) ?? 0,
-        'gstPercent': double.tryParse(_gstCtrl.text) ?? 18,
-        'platformFeePercent': double.tryParse(_platformFeeCtrl.text) ?? 0,
-        'tollCharges': double.tryParse(_tollCtrl.text) ?? 0,
-        'nightChargeMultiplier': double.tryParse(_nightMultCtrl.text) ?? 1.0,
-        'peakHourMultiplier': double.tryParse(_peakMultCtrl.text) ?? 1.0,
-        'logistics': {
-          'baseFare': double.tryParse(_logBaseCtrl.text) ?? 0,
-          'perKmCharge': double.tryParse(_logPerKmCtrl.text) ?? 0,
-          'helperCostPerPerson': double.tryParse(_helperCostCtrl.text) ?? 0,
-        },
+        'ruleName': _nameCtrl.text.trim(),
+        'applicableCities': [_cityCtrl.text.trim()],
+        'applicableVehicles': [_serviceTypeCtrl.text.trim()],
+        'multiplier': double.tryParse(_multiplierCtrl.text) ?? 1.0,
+        // _hoursCtrl could be parsed if we add dayOfWeek/hours support
+        'isActive': widget.existing != null ? (widget.existing!['isActive'] ?? true) : true,
       };
 
       if (widget.existing != null) {
-        await dio.put('admin/pricing/${widget.existing!['_id']}', data: data);
+        final ruleId = widget.existing!['_id'] ?? widget.existing!['ruleId'];
+        await dio.put('admin/pricing-rules/$ruleId', data: data);
       } else {
-        await dio.post('admin/pricing', data: data);
+        await dio.post('admin/pricing-rules', data: data);
       }
 
       widget.onSaved();
@@ -426,7 +385,7 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
       backgroundColor: AppTheme.backgroundColorDark,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: SizedBox(
-        width: 600,
+        width: 400,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -436,8 +395,8 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
                 children: [
                   Text(
                     widget.existing == null
-                        ? 'Create Pricing Config'
-                        : 'Edit Pricing Config',
+                        ? 'Create Pricing Rule'
+                        : 'Edit Pricing Rule',
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
@@ -457,40 +416,12 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _field('Config Name *', _nameCtrl),
-                    _field('City (leave blank for All)', _cityCtrl),
-                    const _Heading('Base Fare'),
-                    Row(children: [
-                      Expanded(child: _field('Base Fare (₹)', _baseFareCtrl, isNum: true)),
-                      const SizedBox(width: 8),
-                      Expanded(child: _field('Per KM (₹)', _perKmCtrl, isNum: true)),
-                    ]),
-                    Row(children: [
-                      Expanded(child: _field('Per Min (₹)', _perMinCtrl, isNum: true)),
-                      const SizedBox(width: 8),
-                      Expanded(child: _field('Min Fare (₹)', _minFareCtrl, isNum: true)),
-                    ]),
-                    const _Heading('Taxes & Fees'),
-                    Row(children: [
-                      Expanded(child: _field('GST %', _gstCtrl, isNum: true)),
-                      const SizedBox(width: 8),
-                      Expanded(child: _field('Platform Fee %', _platformFeeCtrl, isNum: true)),
-                    ]),
-                    const _Heading('Surcharges'),
-                    Row(children: [
-                      Expanded(child: _field('Toll (₹)', _tollCtrl, isNum: true)),
-                      const SizedBox(width: 8),
-                      Expanded(child: _field('Night Multiplier', _nightMultCtrl, isNum: true)),
-                    ]),
-                    _field('Peak Multiplier', _peakMultCtrl, isNum: true),
-                    const _Heading('Logistics Pricing'),
-                    Row(children: [
-                      Expanded(child: _field('Logistics Base (₹)', _logBaseCtrl, isNum: true)),
-                      const SizedBox(width: 8),
-                      Expanded(child: _field('Per KM (₹)', _logPerKmCtrl, isNum: true)),
-                    ]),
-                    _field('Helper Cost/Person (₹)', _helperCostCtrl, isNum: true),
-                    const SizedBox(height: 8),
+                    _field('Rule Name *', _nameCtrl),
+                    _field('City', _cityCtrl),
+                    _field('Service Type (ride/logistics)', _serviceTypeCtrl),
+                    _field('Multiplier (e.g. 1.5)', _multiplierCtrl, isNum: true),
+                    _field('Active Hours (e.g. 22:00-05:00)', _hoursCtrl),
+                    const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
@@ -509,7 +440,7 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
                                     strokeWidth: 2, color: Colors.white))
                             : Text(
                                 widget.existing == null ? 'Create' : 'Update',
-                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
                       ),
                     ),
                   ],
@@ -524,7 +455,7 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
 
   Widget _field(String label, TextEditingController ctrl, {bool isNum = false}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: ctrl,
         style: const TextStyle(color: Colors.white),
@@ -549,23 +480,6 @@ class _CreatePricingDialogState extends ConsumerState<_CreatePricingDialog> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Heading extends StatelessWidget {
-  final String text;
-  const _Heading(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 6),
-      child: Text(text,
-          style: const TextStyle(
-              color: AppTheme.primaryColor,
-              fontWeight: FontWeight.bold,
-              fontSize: 13)),
     );
   }
 }

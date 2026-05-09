@@ -33,7 +33,7 @@ class AdminScaffold extends ConsumerWidget {
     if (location.startsWith('/faq')) return 4;
     if (location.startsWith('/vehicle')) return 5;
     if (location.startsWith('/coupon')) return 6;
-    if (location.startsWith('/riders')) return 7;
+    if (location.startsWith('/drivers')) return 7;
     if (location.startsWith('/payouts')) return 8;
     if (location.startsWith('/payments')) return 9;
     if (location.startsWith('/users')) return 10;
@@ -321,8 +321,8 @@ class AdminScaffold extends ConsumerWidget {
                   onTap: () => _onItemTapped(6, context),
                 ),
                 _SidebarItem(
-                  icon: Icons.person_add_alt,
-                  title: 'Rider List',
+                  icon: Icons.drive_eta,
+                  title: 'Driver Management',
                   isSelected: currentIndex == 7,
                   onTap: () => _onItemTapped(7, context),
                 ),

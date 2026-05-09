@@ -84,8 +84,26 @@ const logisticsBookingSchema = new mongoose.Schema({
     // Status
     status: {
         type: String,
-        enum: ['pending', 'pending_for_driver', 'processing', 'confirmed', 'in_transit', 'delivered', 'cancelled'],
+        enum: ['pending', 'claimed', 'pending_for_driver', 'processing', 'confirmed', 'in_transit', 'delivered', 'cancelled'],
         default: 'pending',
+    },
+    claimedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Admin',
+        default: null,
+    },
+    claimedAt: {
+        type: Date,
+        default: null,
+    },
+    roadmapStatus: {
+        type: String,
+        enum: ['draft', 'approved', 'accepted', 'rejected'],
+        default: 'draft',
+    },
+    deliveryUrgency: {
+        type: String,
+        default: '',
     },
 
     // Assigned Driver

@@ -5,6 +5,7 @@ import '../../domain/models/vehicle.dart';
 import '../../presentation/providers/vehicle_provider.dart';
 import '../../../../shared/widgets/network_avatar.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../widgets/add_vehicle_dialog.dart';
 
 class FleetScreen extends ConsumerStatefulWidget {
   const FleetScreen({super.key});
@@ -362,7 +363,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(label, style: const TextStyle(color: Colors.white)),
+      title: Text(label, style: const TextStyle(color: Colors.black)),
       trailing: isSelected
           ? const Icon(Icons.check, color: Color(0xFF135BEC))
           : null,
@@ -626,40 +627,11 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
   }
 
   void _showAddVehicleDialog(BuildContext context) {
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF1E293B),
-          title: const Text(
-            'Add Vehicle',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: const Text(
-            'This feature allows administrators to onboard new vehicles into the system. Functionality mock.',
-            style: TextStyle(color: Color(0xFF94A3B8)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Cancel',
-                style: TextStyle(color: Color(0xFF94A3B8)),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF135BEC),
-              ),
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Continue',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
-        );
-      },
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const AddVehicleDialog(),
     );
   }
 

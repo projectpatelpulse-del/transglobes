@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/network/deploy_hosts.dart';
+import '../../../core/network/api_interceptor.dart';
 
 String _resolveAdminAuthBaseUrl() {
   const String prodUrl = 'https://api.transgloble.com/api/admin/';
@@ -40,6 +41,10 @@ class AuthService {
       receiveTimeout: const Duration(seconds: 15),
     ),
   );
+
+  AuthService() {
+    _dio.interceptors.add(ApiInterceptor());
+  }
 
   String get _rootApiBase => _resolveAdminAuthBaseUrl().replaceFirst('/api/admin/', '/api/');
 
@@ -213,7 +218,7 @@ class AuthService {
     final token = prefs.getString('token');
     try {
       final response = await _getWithFallback(
-        primaryUrl: '${_rootApiBase}auth/profile',
+        primaryUrl: '${_resolveAdminAuthBaseUrl()}profile',
         fallbackPath: 'profile',
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

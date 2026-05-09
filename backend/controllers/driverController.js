@@ -3,6 +3,8 @@ const imagekit = require('../config/imagekit');
 const nodemailer = require('nodemailer');
 const jwt = require('jsonwebtoken');
 const History = require('../models/History');
+const User = require('../models/User');  // Add this 
+
 
 const otpStore = {}; // Memory store: { email: { otp, expires } }
 
@@ -440,6 +442,7 @@ const updateDriverProfile = async (req, res) => {
     }
 };
 
+
 const sendOTP = async (req, res) => {
     try {
         let { email } = req.body;
@@ -761,6 +764,105 @@ const updateLocation = async (req, res) => {
     }
 };
 
+// ─── GET /api/driver/booking/:bookingId/user-details ─────────────────────────
+// FIX: User name, photo, phone not showing on driver's ride request card
+// ─────────────────────────────────────────────────────────────────────────────
+const getUserDetailsForDriver = async (req, res) => {
+    try {
+        const { bookingId } = req.params;
+        const uid = req.user?.uid || req.user?.id;
+
+        // Find the ride in History model
+        const ride = await History.findById(bookingId);
+
+        if (!ride) {
+            return res.status(404).json({
+                success: false,
+                message: 'Ride not found.'
+            });
+        }
+
+        // Security check
+        // History model statuses: pending, accepted, on_the_way, ongoing,
+        //                         completed, cancelled, rejected, arrived
+        const isAssignedDriver = ride.driverId &&
+            ride.driverId.toString() === uid;
+
+        // 'pending' = still searching for driver
+        const isOpenForDrivers = ride.status === 'pending';
+
+        if (!isOpenForDrivers && !isAssignedDriver) {
+            return res.status(403).json({
+                success: false,
+                message: 'You are not authorized to view this ride.'
+            });
+        }
+
+        // Fetch user — only safe fields
+        const user = await User.findById(ride.userId).select(
+            'name mobileNumber imageUrl fcmToken uid'
+        );
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'User not found for this ride.'
+            });
+        }
+
+        // Extract pickup & drop from locations array
+        // locations = [{ type: 'pickup', address, latitude, longitude }, 
+        //              { type: 'dropoff', address, latitude, longitude }]
+        const pickup = ride.locations?.find(l => l.type === 'pickup') || null;
+        const dropoff = ride.locations?.find(l => l.type === 'dropoff') || null;
+
+        return res.status(200).json({
+            success: true,
+            message: 'User details fetched successfully.',
+            data: {
+                user: {
+                    id:           user._id,
+                    name:         user.name          || 'Transglobe User',
+                    phone:        user.mobileNumber  || ride.mobileNumber || null,
+                    profilePhoto: user.imageUrl      || 'https://i.pravatar.cc/150?u=user'
+                },
+                ride: {
+                    id:            ride._id,
+                    status:        ride.status,
+                    // ✅ Correct field names from History model
+                    pickupLocation: pickup ? {
+                        address:   pickup.address,
+                        latitude:  pickup.latitude,
+                        longitude: pickup.longitude,
+                        title:     pickup.title
+                    } : null,
+                    dropLocation: dropoff ? {
+                        address:   dropoff.address,
+                        latitude:  dropoff.latitude,
+                        longitude: dropoff.longitude,
+                        title:     dropoff.title
+                    } : null,
+                    distance:      ride.distance     || 0,
+                    fare:          ride.fare          || 0,   // ✅ 'fare' not 'estimatedFare'
+                    paymentMode:   ride.paymentMode   || 'cash', // ✅ 'paymentMode' not 'paymentMethod'
+                    rideMode:      ride.rideMode,
+                    vehicleType:   ride.vehicleType   || null,
+                    helperCount:   ride.helperCount   || 0,
+                    createdAt:     ride.createdAt
+                }
+            }
+        });
+
+    } catch (error) {
+        console.error('[getUserDetailsForDriver] Error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Server error. Please try again.',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
+    }
+};
+
 module.exports = {
     syncDriverData,
     register,
@@ -774,6 +876,7 @@ module.exports = {
     updateLocation,
     sendOTP,
     verifyOTP,
+    getUserDetailsForDriver, //Add this line 
     updateFCMToken: async (req, res) => {
         try {
             const { uid, fcmToken } = req.body;

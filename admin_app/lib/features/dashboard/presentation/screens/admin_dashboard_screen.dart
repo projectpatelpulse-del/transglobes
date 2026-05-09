@@ -1,26 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../controllers/admin_dashboard_controller.dart';
+import '../controllers/live_analytics_controller.dart';
 import '../../../../shared/widgets/summary_tile.dart';
 
-class AdminDashboardScreen extends StatelessWidget {
+class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dashboardAsync = ref.watch(adminDashboardControllerProvider);
+    final liveAsync = ref.watch(liveAnalyticsControllerProvider);
+
     final bookingLifecycle = [
-      const _LifecycleChip(
+      _LifecycleChip(
         label: 'Pending',
-        count: '214',
-        color: Color(0xFFF59E0B),
+        count: liveAsync.when(
+          data: (data) => data.requestsInQueue.toString(),
+          loading: () => '...',
+          error: (_, __) => '0',
+        ),
+        color: const Color(0xFFF59E0B),
       ),
-      const _LifecycleChip(
-        label: 'Accepted',
-        count: '168',
-        color: Color(0xFF6366F1),
-      ),
-      const _LifecycleChip(
-        label: 'Assigned',
-        count: '156',
-        color: Color(0xFF2563EB),
+      _LifecycleChip(
+        label: 'Active Rides',
+        count: liveAsync.when(
+          data: (data) => data.activeRides.toString(),
+          loading: () => '...',
+          error: (_, __) => '0',
+        ),
+        color: const Color(0xFF2563EB),
       ),
       const _LifecycleChip(
         label: 'In Transit',
@@ -66,63 +75,55 @@ class AdminDashboardScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            GridView.count(
-              crossAxisCount: largeDesktop ? 4 : (desktop ? 3 : 2),
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: 1.45,
-              physics: const NeverScrollableScrollPhysics(),
-              shrinkWrap: true,
-              children: const [
-                SummaryTile(
-                  icon: Icons.people_alt_outlined,
-                  label: 'Active Users',
-                  value: '2,421',
-                  backgroundColor: Color(0xFF2563EB),
-                ),
-                SummaryTile(
-                  icon: Icons.local_shipping_outlined,
-                  label: 'Online Drivers',
-                  value: '418',
-                  backgroundColor: Color(0xFF0EA5E9),
-                ),
-                SummaryTile(
-                  icon: Icons.warehouse_outlined,
-                  label: 'Logistics Orders',
-                  value: '938',
-                  backgroundColor: Color(0xFF7C3AED),
-                ),
-                SummaryTile(
-                  icon: Icons.account_balance_wallet_outlined,
-                  label: 'Today Revenue',
-                  value: 'INR 4.8L',
-                  backgroundColor: Color(0xFF16A34A),
-                ),
-                SummaryTile(
-                  icon: Icons.currency_rupee_rounded,
-                  label: 'Pending Settlements',
-                  value: 'INR 92K',
-                  backgroundColor: Color(0xFFF59E0B),
-                ),
-                SummaryTile(
-                  icon: Icons.security_outlined,
-                  label: 'Security Alerts',
-                  value: '03',
-                  backgroundColor: Color(0xFFDC2626),
-                ),
-                SummaryTile(
-                  icon: Icons.discount_outlined,
-                  label: 'Active Coupons',
-                  value: '14',
-                  backgroundColor: Color(0xFFEC4899),
-                ),
-                SummaryTile(
-                  icon: Icons.notifications_active_outlined,
-                  label: 'Pending Notifications',
-                  value: '26',
-                  backgroundColor: Color(0xFF1D4ED8),
-                ),
-              ],
+            dashboardAsync.when(
+              data: (stats) => GridView.count(
+                crossAxisCount: largeDesktop ? 4 : (desktop ? 3 : 2),
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1.45,
+                physics: const NeverScrollableScrollPhysics(),
+                shrinkWrap: true,
+                children: [
+                  SummaryTile(
+                    icon: Icons.people_alt_outlined,
+                    label: 'Total Users',
+                    value: stats.totalUsers.toString(),
+                    backgroundColor: const Color(0xFF2563EB),
+                  ),
+                  SummaryTile(
+                    icon: Icons.local_shipping_outlined,
+                    label: 'Active Drivers',
+                    value: stats.activeDrivers.toString(),
+                    backgroundColor: const Color(0xFF0EA5E9),
+                  ),
+                  SummaryTile(
+                    icon: Icons.bookmark_add_outlined,
+                    label: 'Today Bookings',
+                    value: stats.todayBookings.toString(),
+                    backgroundColor: const Color(0xFF7C3AED),
+                  ),
+                  SummaryTile(
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: 'Today Revenue',
+                    value: '₹${stats.todayRevenue.toStringAsFixed(0)}',
+                    backgroundColor: const Color(0xFF16A34A),
+                  ),
+                  SummaryTile(
+                    icon: Icons.how_to_reg_outlined,
+                    label: 'Pending Approvals',
+                    value: stats.pendingDriverApprovals.toString(),
+                    backgroundColor: const Color(0xFFF59E0B),
+                  ),
+                  SummaryTile(
+                    icon: Icons.directions_car_filled_outlined,
+                    label: 'Active Rides',
+                    value: stats.activeRides.toString(),
+                    backgroundColor: const Color(0xFFDC2626),
+                  ),
+                ],
+              ),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Error: $err')),
             ),
             const SizedBox(height: 24),
             Container(

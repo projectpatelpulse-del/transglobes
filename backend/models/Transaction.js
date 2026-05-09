@@ -21,7 +21,11 @@ const transactionSchema = new mongoose.Schema({
         default: 'pending'
     },
     adminCommission: Number,
-    driverEarnings: Number
+    driverEarnings: Number,
+    metadata: {
+        type: mongoose.Schema.Types.Mixed,
+        default: {}
+    }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Transaction', transactionSchema);

@@ -18,4 +18,14 @@ class VehicleRepository {
       return [];
     }
   }
+
+  Future<bool> createVehicle(Map<String, dynamic> data) async {
+    try {
+      final response = await _dio.post('admin/vehicles', data: data);
+      return response.statusCode == 201;
+    } catch (e) {
+      print('Error creating vehicle: $e');
+      return false;
+    }
+  }
 }

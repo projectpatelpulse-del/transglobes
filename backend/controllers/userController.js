@@ -215,6 +215,75 @@ exports.updateProfile = async (req, res) => {
     }
 };
 
+
+// ─── GET /api/user/booking/:bookingId/driver-details ─────────────────────────
+// When driver accepts ride → user sees driver name, photo, vehicle, phone
+// ─────────────────────────────────────────────────────────────────────────────
+exports.getDriverDetailsForUser = async (req, res) => {
+    try {
+        const { bookingId } = req.params;
+
+        // Find the ride
+        const ride = await require('../models/History').findById(bookingId);
+
+        if (!ride) {
+            return res.status(404).json({
+                success: false,
+                message: 'Booking not found.'
+            });
+        }
+
+        // Check if driver has accepted yet
+        if (ride.status === 'pending' || ride.status === 'cancelled' || ride.status === 'rejected') {
+            return res.status(400).json({
+                success: false,
+                message: `No driver assigned yet. Booking status is: ${ride.status}`
+            });
+        }
+
+        // driverSnapshot is saved by assignRide() when driver accepts
+        if (!ride.driverSnapshot) {
+            return res.status(404).json({
+                success: false,
+                message: 'Driver details not available yet.'
+            });
+        }
+
+        // Return driver details + ride status to user
+        return res.status(200).json({
+            success: true,
+            message: 'Driver details fetched successfully.',
+            data: {
+                driver: {
+                    id:            ride.driverSnapshot.driver_id,
+                    name:          ride.driverSnapshot.name          || 'Driver',
+                    phone:         ride.driverSnapshot.phone         || null,
+                    vehicleNumber: ride.driverSnapshot.vehicle_number || 'N/A',
+                    vehicleName:   ride.driverSnapshot.vehicle_name   || 'Vehicle',
+                    photo:         ride.driverSnapshot.photo          || 'https://i.pravatar.cc/150?u=driver'
+                },
+                booking: {
+                    id:          ride._id,
+                    status:      ride.status,
+                    otp:         ride.otp,  // user shows this OTP to driver to start ride
+                    fare:        ride.fare,
+                    paymentMode: ride.paymentMode,
+                    distance:    ride.distance,
+                    pickup:      ride.locations?.find(l => l.type === 'pickup')?.address || null,
+                    drop:        ride.locations?.find(l => l.type === 'dropoff')?.address || null
+                }
+            }
+        });
+
+    } catch (error) {
+        console.error('[getDriverDetailsForUser] Error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Server error. Please try again.'
+        });
+    }
+};
+
 exports.updateFCMToken = async (req, res) => {
     try {
         const { userId, fcmToken } = req.body;

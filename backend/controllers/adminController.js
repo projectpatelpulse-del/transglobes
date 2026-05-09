@@ -3,6 +3,8 @@ const AdminSignup = require('../models/adminSignup');
 const Driver = require('../models/Driver');
 const User = require('../models/User');
 const Booking = require('../models/Booking');
+const LogisticsBooking = require('../models/LogisticsBooking');
+const ShuttleBooking = require('../models/ShuttleBooking');
 const Complaint = require('../models/Complaint');
 const Vehicle = require('../models/Vehicle');
 const ServiceCategory = require('../models/ServiceCategory');
@@ -78,7 +80,12 @@ const syncAdminData = async (req, res) => {
 // Get all drivers for admin dashboard
 const getAllDrivers = async (req, res) => {
     try {
-        const drivers = await Driver.find().sort({ createdAt: -1 });
+        const filter = {};
+        if (req.query.status) {
+            // handle pending_approval alias
+            filter.status = req.query.status === 'pending_approval' ? 'pending' : req.query.status;
+        }
+        const drivers = await Driver.find(filter).sort({ createdAt: -1 });
         res.status(200).json({ drivers });
     } catch (error) {
         console.error('Error fetching drivers:', error);
@@ -247,14 +254,65 @@ const deleteUser = async (req, res) => {
     }
 };
 
-// --- BOOKING HISTORY ---
-
 // --- BOOKING MANAGEMENT ---
 
 const getAllBookings = async (req, res) => {
     try {
-        const bookings = await Booking.find().populate('userId driverId').sort({ createdAt: -1 });
-        res.status(200).json({ bookings });
+        const { type } = req.query;
+        let bookings = [];
+
+        if (type === 'logistics') {
+            const rawBookings = await LogisticsBooking.find().sort({ createdAt: -1 });
+            bookings = rawBookings.map(b => ({
+                ...b.toObject(),
+                bookingId: b._id,
+                type: 'logistics',
+                pickup: b.pickup?.address || b.pickup?.name || '',
+                drop: b.dropoff?.address || b.dropoff?.name || '',
+            }));
+            return res.status(200).json({ success: true, bookings });
+        }
+        if (type === 'shuttle') {
+            const rawBookings = await ShuttleBooking.find().populate('routeId').sort({ createdAt: -1 });
+            bookings = rawBookings.map(b => ({
+                ...b.toObject(),
+                bookingId: b._id,
+                type: 'shuttle',
+                pickup: b.pickupLocation || '',
+                drop: b.dropoffLocation || '',
+            }));
+            return res.status(200).json({ success: true, bookings });
+        }
+        if (type === 'ride') {
+            const rawBookings = await Booking.find().populate('userId driverId').sort({ createdAt: -1 });
+            bookings = rawBookings.map(b => ({
+                ...b.toObject(),
+                bookingId: b._id,
+                type: 'ride',
+                pickup: b.pickupLocation || '',
+                drop: b.dropoffLocation || '',
+            }));
+            return res.status(200).json({ success: true, bookings });
+        }
+
+        const [rides, logistics, shuttles] = await Promise.all([
+            Booking.find().populate('userId driverId').sort({ createdAt: -1 }),
+            LogisticsBooking.find().sort({ createdAt: -1 }),
+            ShuttleBooking.find().populate('routeId').sort({ createdAt: -1 }),
+        ]);
+
+        const formattedRides = rides.map(b => ({ ...b.toObject(), bookingId: b._id, type: 'ride', pickup: b.pickupLocation, drop: b.dropoffLocation }));
+        const formattedLogistics = logistics.map(b => ({ ...b.toObject(), bookingId: b._id, type: 'logistics', pickup: b.pickup?.address, drop: b.dropoff?.address }));
+        const formattedShuttles = shuttles.map(b => ({ ...b.toObject(), bookingId: b._id, type: 'shuttle', pickup: b.pickupLocation, drop: b.dropoffLocation }));
+
+        res.status(200).json({ 
+            success: true, 
+            bookings: { 
+                rides: formattedRides, 
+                logistics: formattedLogistics, 
+                shuttles: formattedShuttles 
+            } 
+        });
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
@@ -263,9 +321,29 @@ const getAllBookings = async (req, res) => {
 const updateBookingStatus = async (req, res) => {
     try {
         const { bookingId } = req.params;
-        const { status } = req.body;
-        const booking = await Booking.findByIdAndUpdate(bookingId, { status }, { new: true });
-        res.status(200).json({ booking });
+        const { status, action, driverId, newFare, newStatus, reason } = req.body;
+        const update = {};
+        
+        let finalStatus = status || newStatus;
+        if (!finalStatus && driverId) {
+            // Auto-transition to confirmed/accepted if driver assigned
+            finalStatus = 'confirmed'; 
+        }
+
+        if (finalStatus) update.status = finalStatus;
+        if (driverId) update.driverId = driverId;
+        if (newFare !== undefined) {
+            update.fare = newFare;
+            update.totalPrice = newFare;
+        }
+        if (reason) update.adminReason = reason;
+        if (action === 'cancel') update.status = 'cancelled';
+
+        let booking = await Booking.findByIdAndUpdate(bookingId, update, { new: true });
+        if (!booking) booking = await LogisticsBooking.findByIdAndUpdate(bookingId, update, { new: true });
+        if (!booking) booking = await ShuttleBooking.findByIdAndUpdate(bookingId, update, { new: true });
+        if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
+        res.status(200).json({ success: true, booking });
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
@@ -342,6 +420,55 @@ const updateVehicleStatus = async (req, res) => {
     }
 };
 
+const createVehicle = async (req, res) => {
+    try {
+        console.log('Create Vehicle Request:', req.body);
+        const { driverId, categoryId, make, model, year, numberPlate, status } = req.body;
+        
+        if (!numberPlate) {
+            return res.status(400).json({ message: 'Number Plate is required' });
+        }
+
+        let catId = categoryId;
+        if (!catId) {
+            const vehicleType = (req.body.type || 'cab').toLowerCase();
+            const category = await ServiceCategory.findOne({ type: vehicleType });
+            if (category) {
+                catId = category._id;
+            } else {
+                const fallback = await ServiceCategory.findOne();
+                if (fallback) catId = fallback._id;
+                else return res.status(400).json({ message: 'No service categories found. Please create one first.' });
+            }
+        }
+
+        const existingVehicle = await Vehicle.findOne({ numberPlate });
+        if (existingVehicle) {
+            return res.status(400).json({ message: 'Vehicle with this number plate already exists' });
+        }
+
+        // Map frontend status to backend enum
+        let finalStatus = status || 'inactive';
+        if (finalStatus === 'expired') finalStatus = 'inactive';
+
+        const vehicle = new Vehicle({
+            driverId: driverId || null,
+            categoryId: catId,
+            make,
+            model,
+            year,
+            numberPlate,
+            status: finalStatus
+        });
+
+        await vehicle.save();
+        res.status(201).json({ success: true, message: 'Vehicle created successfully', vehicle });
+    } catch (error) {
+        console.error('Error creating vehicle:', error);
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
 // --- SERVICE CATEGORIES ---
 
 const createServiceCategory = async (req, res) => {
@@ -395,7 +522,7 @@ const getTransactionReports = async (req, res) => {
     }
 };
 
-// --- CMS & NOTIFICATIONS ---
+// --- CMS & NOTIFICATIONS --- // CMS (Content Management System)
 
 const updateCMSContent = async (req, res) => {
     try {
@@ -483,6 +610,7 @@ module.exports = {
     getAllComplaints,
     updateComplaintStatus,
     getAllVehicles,
+    createVehicle,
     updateVehicleStatus,
     createServiceCategory,
     getServiceCategories,

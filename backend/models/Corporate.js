@@ -33,6 +33,10 @@ const corporateSchema = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    paymentTermsDays: {
+        type: Number,
+        default: 30
+    },
     accountManagerId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Admin'

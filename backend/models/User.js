@@ -35,9 +35,18 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    status: {
+        type: String,
+        enum: ['active', 'inactive', 'suspended'],
+        default: 'active'
+    },
     fcmToken: {
         type: String,
         default: ''
+    },
+    walletBalance: {
+        type: Number,
+        default: 0
     },
     role: {
         type: String,

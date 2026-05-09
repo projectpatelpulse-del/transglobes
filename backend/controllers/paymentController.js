@@ -1,18 +1,12 @@
-/**
- * Payment Controller
- * Handles Razorpay order creation, webhook verification,
- * in-app wallet operations, driver earnings, and PDF invoice generation.
- *
- * Requires env vars:
- *   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
- */
-
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 const Transaction = require('../models/Transaction');
 const LogisticsBooking = require('../models/LogisticsBooking');
 const User = require('../models/User');
 const Driver = require('../models/Driver');
 
-// ─── Razorpay Setup (lazy-loaded so server starts without keys) ───
+const isObjectId = (value) => mongoose.Types.ObjectId.isValid(String(value || ''));
+
 const getRazorpay = () => {
     const Razorpay = require('razorpay');
     return new Razorpay({
@@ -21,36 +15,82 @@ const getRazorpay = () => {
     });
 };
 
-// ─── POST /api/payment/create-order ──────────────────────
-// Create a Razorpay order for a booking
+const findUser = async (id) => {
+    if (!id) return null;
+    const query = [{ uid: id }, { mobileNumber: id }, { email: id }];
+    if (isObjectId(id)) query.push({ _id: id });
+    return User.findOne({ $or: query });
+};
+
+const findDriver = async (id) => {
+    if (!id) return null;
+    const query = [{ uid: id }, { firebaseId: id }, { email: id }, { mobileNumber: id }];
+    if (isObjectId(id)) query.push({ _id: id });
+    return Driver.findOne({ $or: query });
+};
+
+const getActor = async ({ userId, driverId, req }) => {
+    const tokenUser = req.user || {};
+    const resolvedUserId = userId || (tokenUser.role !== 'driver' ? tokenUser.uid || tokenUser.id : null);
+    const resolvedDriverId = driverId || (tokenUser.role === 'driver' ? tokenUser.uid || tokenUser.id : null);
+
+    if (resolvedDriverId) {
+        const driver = await findDriver(resolvedDriverId);
+        if (driver) return { entity: driver, entityType: 'driver', driverId: driver._id };
+    }
+
+    if (resolvedUserId) {
+        const user = await findUser(resolvedUserId);
+        if (user) return { entity: user, entityType: 'user', userId: user._id };
+    }
+
+    return { entity: null, entityType: null };
+};
+
+const calculateSplit = (amount) => {
+    const driverCommission = Number(process.env.DRIVER_COMMISSION_RATE || 0.8);
+    const driverEarnings = Math.round(Number(amount || 0) * driverCommission);
+    return {
+        driverEarnings,
+        adminCommission: Number(amount || 0) - driverEarnings,
+    };
+};
+
 exports.createOrder = async (req, res) => {
     try {
-        const { bookingId, amount, currency = 'INR', bookingType = 'logistics' } = req.body;
+        const { bookingId, amount, currency = 'INR', bookingType = 'logistics', method = 'upi' } = req.body;
 
-        if (!bookingId || !amount) {
-            return res.status(400).json({ success: false, message: 'bookingId and amount are required.' });
+        if (!bookingId || !amount || Number(amount) <= 0) {
+            return res.status(400).json({ success: false, message: 'bookingId and a positive amount are required.' });
         }
 
-        if (!process.env.RAZORPAY_KEY_ID) {
-            return res.status(503).json({ success: false, message: 'Payment gateway not configured. Set RAZORPAY_KEY_ID env var.' });
+        if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+            return res.status(503).json({
+                success: false,
+                message: 'Payment gateway not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
+            });
         }
 
         const razorpay = getRazorpay();
         const order = await razorpay.orders.create({
-            amount: Math.round(amount * 100), // paise
+            amount: Math.round(Number(amount) * 100),
             currency,
-            receipt: `receipt_${bookingId}_${Date.now()}`,
+            receipt: `tg_${String(bookingId).slice(-20)}_${Date.now()}`,
             notes: { bookingId, bookingType },
         });
 
-        // Create pending transaction record
         await Transaction.create({
-            bookingId,
-            amount,
+            bookingId: isObjectId(bookingId) ? bookingId : undefined,
+            amount: Number(amount),
             type: 'payment',
-            method: 'card',
+            method,
             status: 'pending',
-            metadata: { razorpayOrderId: order.id },
+            metadata: {
+                gateway: 'razorpay',
+                razorpayOrderId: order.id,
+                bookingId,
+                bookingType,
+            },
         });
 
         return res.status(200).json({
@@ -68,8 +108,8 @@ exports.createOrder = async (req, res) => {
     }
 };
 
-// ─── POST /api/payment/verify ─────────────────────────────
-// Verify Razorpay payment signature after client payment
+exports.initiatePayment = exports.createOrder;
+
 exports.verifyPayment = async (req, res) => {
     try {
         const {
@@ -80,7 +120,10 @@ exports.verifyPayment = async (req, res) => {
             driverId,
         } = req.body;
 
-        const crypto = require('crypto');
+        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+            return res.status(400).json({ success: false, message: 'Razorpay order id, payment id, and signature are required.' });
+        }
+
         const expectedSignature = crypto
             .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET || '')
             .update(`${razorpay_order_id}|${razorpay_payment_id}`)
@@ -90,34 +133,43 @@ exports.verifyPayment = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Payment signature verification failed.' });
         }
 
-        // Fetch booking to get amount and commission split
-        const booking = await LogisticsBooking.findById(bookingId);
-        const totalAmount = booking?.totalPrice || 0;
+        const transaction = await Transaction.findOne({
+            $or: [
+                { 'metadata.razorpayOrderId': razorpay_order_id },
+                { 'metadata.razorpay_order_id': razorpay_order_id },
+            ],
+        });
+        const booking = bookingId && isObjectId(bookingId) ? await LogisticsBooking.findById(bookingId) : null;
+        const totalAmount = booking?.totalPrice || transaction?.amount || 0;
+        const split = calculateSplit(totalAmount);
 
-        // Commission split (80% driver, 20% platform — configurable via PricingConfig)
-        const driverCommission = 0.80;
-        const driverEarnings = Math.round(totalAmount * driverCommission);
-        const adminCommission = totalAmount - driverEarnings;
-
-        // Mark transaction as completed
         await Transaction.findOneAndUpdate(
-            { bookingId, status: 'pending' },
+            transaction ? { _id: transaction._id } : { 'metadata.razorpayOrderId': razorpay_order_id },
             {
+                bookingId: booking?._id,
+                amount: totalAmount,
+                type: 'payment',
+                method: transaction?.method || 'upi',
                 status: 'completed',
-                driverEarnings,
-                adminCommission,
-                metadata: { razorpay_order_id, razorpay_payment_id },
-            }
+                ...split,
+                metadata: {
+                    ...(transaction?.metadata || {}),
+                    razorpay_order_id,
+                    razorpay_payment_id,
+                    verifiedAt: new Date(),
+                },
+            },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
         );
 
-        // Credit driver wallet
         if (driverId) {
-            await Driver.findByIdAndUpdate(driverId, {
-                $inc: { walletBalance: driverEarnings },
-            });
+            const driver = await findDriver(driverId);
+            if (driver) {
+                driver.walletBalance = Number(driver.walletBalance || 0) + split.driverEarnings;
+                await driver.save();
+            }
         }
 
-        // Update booking status
         if (booking) {
             booking.status = 'confirmed';
             await booking.save();
@@ -126,7 +178,7 @@ exports.verifyPayment = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: 'Payment verified and recorded.',
-            data: { driverEarnings, adminCommission },
+            data: split,
         });
     } catch (error) {
         console.error('[PAYMENT] Verify error:', error);
@@ -134,144 +186,276 @@ exports.verifyPayment = async (req, res) => {
     }
 };
 
-// ─── POST /api/payment/wallet/add ─────────────────────────
-// Add funds to user/driver wallet
+exports.gatewayCallback = async (req, res) => {
+    try {
+        const signature = req.headers['x-razorpay-signature'];
+        const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+        if (webhookSecret && signature) {
+            const expected = crypto
+                .createHmac('sha256', webhookSecret)
+                .update(JSON.stringify(req.body))
+                .digest('hex');
+            if (expected !== signature) {
+                return res.status(400).json({ success: false, message: 'Invalid webhook signature.' });
+            }
+        }
+
+        const event = req.body?.event;
+        const payment = req.body?.payload?.payment?.entity;
+        const orderId = payment?.order_id;
+
+        if (!orderId) {
+            return res.status(200).json({ success: true, message: 'Webhook ignored: no order id.' });
+        }
+
+        const status = event === 'payment.failed' ? 'failed' : 'completed';
+        await Transaction.findOneAndUpdate(
+            { 'metadata.razorpayOrderId': orderId },
+            {
+                status,
+                metadata: {
+                    gateway: 'razorpay',
+                    razorpayOrderId: orderId,
+                    razorpayPaymentId: payment?.id,
+                    webhookEvent: event,
+                    webhookAt: new Date(),
+                },
+            },
+            { new: true }
+        );
+
+        return res.status(200).json({ success: true, message: 'Webhook processed.' });
+    } catch (error) {
+        console.error('[PAYMENT] Webhook error:', error);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.refundPayment = async (req, res) => {
+    try {
+        const { bookingId, transactionId, amount, reason = 'customer_refund' } = req.body;
+
+        if (!bookingId && !transactionId) {
+            return res.status(400).json({ success: false, message: 'bookingId or transactionId is required.' });
+        }
+
+        if (transactionId && !isObjectId(transactionId)) {
+            return res.status(400).json({ success: false, message: 'Invalid transactionId.' });
+        }
+
+        if (!transactionId && !isObjectId(bookingId)) {
+            return res.status(400).json({ success: false, message: 'Invalid bookingId.' });
+        }
+
+        const query = transactionId
+            ? { _id: transactionId }
+            : { bookingId, status: 'completed' };
+
+        const transaction = await Transaction.findOne(query).sort({ createdAt: -1 });
+        if (!transaction) {
+            return res.status(404).json({ success: false, message: 'Completed transaction not found.' });
+        }
+
+        const refundAmount = Number(amount || transaction.amount || 0);
+        if (refundAmount <= 0 || refundAmount > transaction.amount) {
+            return res.status(400).json({ success: false, message: 'Invalid refund amount.' });
+        }
+
+        let gatewayRefund = null;
+        const paymentId = transaction.metadata?.razorpay_payment_id || transaction.metadata?.razorpayPaymentId;
+        if (paymentId && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+            const razorpay = getRazorpay();
+            gatewayRefund = await razorpay.payments.refund(paymentId, {
+                amount: Math.round(refundAmount * 100),
+                notes: { bookingId: String(bookingId || transaction.bookingId || ''), reason },
+            });
+        }
+
+        transaction.status = refundAmount === transaction.amount ? 'refunded' : transaction.status;
+        transaction.metadata = {
+            ...(transaction.metadata || {}),
+            refundAmount,
+            refundReason: reason,
+            gatewayRefundId: gatewayRefund?.id,
+            refundedAt: new Date(),
+        };
+        await transaction.save();
+
+        if (transaction.bookingId) {
+            await LogisticsBooking.findByIdAndUpdate(transaction.bookingId, { status: 'cancelled' });
+        }
+
+        await Transaction.create({
+            userId: transaction.userId,
+            driverId: transaction.driverId,
+            bookingId: transaction.bookingId,
+            amount: refundAmount,
+            type: 'refund',
+            method: transaction.method,
+            status: 'completed',
+            metadata: { sourceTransactionId: transaction._id, reason, gatewayRefund },
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: gatewayRefund ? 'Refund initiated with gateway.' : 'Refund recorded. Gateway refund was skipped because payment id/keys are unavailable.',
+            data: { refundAmount, gatewayRefund },
+        });
+    } catch (error) {
+        console.error('[PAYMENT] Refund error:', error);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.walletAdd = async (req, res) => {
     try {
         const { userId, driverId, amount, method = 'upi' } = req.body;
-        if (!amount || amount <= 0) {
+        if (!amount || Number(amount) <= 0) {
             return res.status(400).json({ success: false, message: 'Invalid amount.' });
         }
 
-        let entity;
-        let entityType;
-
-        if (userId) {
-            entity = await User.findOneAndUpdate(
-                { $or: [{ uid: userId }, { _id: userId }] },
-                { $inc: { walletBalance: amount } },
-                { new: true }
-            );
-            entityType = 'user';
-        } else if (driverId) {
-            entity = await Driver.findByIdAndUpdate(
-                driverId,
-                { $inc: { walletBalance: amount } },
-                { new: true }
-            );
-            entityType = 'driver';
+        const actor = await getActor({ userId, driverId, req });
+        if (!actor.entity) {
+            return res.status(404).json({ success: false, message: 'User/Driver not found.' });
         }
 
-        if (!entity) return res.status(404).json({ success: false, message: 'User/Driver not found.' });
+        actor.entity.walletBalance = Number(actor.entity.walletBalance || 0) + Number(amount);
+        await actor.entity.save();
 
         await Transaction.create({
-            userId: userId || undefined,
-            driverId: driverId || undefined,
-            amount,
+            userId: actor.userId,
+            driverId: actor.driverId,
+            amount: Number(amount),
             type: 'payment',
             method,
             status: 'completed',
+            metadata: { walletOperation: 'credit' },
         });
 
         return res.status(200).json({
             success: true,
-            message: `₹${amount} added to ${entityType} wallet.`,
-            newBalance: entity.walletBalance,
+            message: `Amount added to ${actor.entityType} wallet.`,
+            newBalance: actor.entity.walletBalance,
         });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
 
-// ─── POST /api/payment/wallet/deduct ──────────────────────
-// Deduct from wallet (for payments)
 exports.walletDeduct = async (req, res) => {
     try {
         const { userId, driverId, amount, bookingId } = req.body;
-        if (!amount || amount <= 0) {
+        if (!amount || Number(amount) <= 0) {
             return res.status(400).json({ success: false, message: 'Invalid amount.' });
         }
 
-        let entity;
-        if (userId) {
-            entity = await User.findOne({ $or: [{ uid: userId }, { _id: userId }] });
-        } else if (driverId) {
-            entity = await Driver.findById(driverId);
+        const actor = await getActor({ userId, driverId, req });
+        if (!actor.entity) {
+            return res.status(404).json({ success: false, message: 'User/Driver not found.' });
         }
 
-        if (!entity) return res.status(404).json({ success: false, message: 'User/Driver not found.' });
-        if ((entity.walletBalance || 0) < amount) {
+        if (Number(actor.entity.walletBalance || 0) < Number(amount)) {
             return res.status(400).json({ success: false, message: 'Insufficient wallet balance.' });
         }
 
-        entity.walletBalance -= amount;
-        await entity.save();
+        actor.entity.walletBalance = Number(actor.entity.walletBalance || 0) - Number(amount);
+        await actor.entity.save();
 
         await Transaction.create({
-            userId: userId || undefined,
-            driverId: driverId || undefined,
-            bookingId: bookingId || undefined,
-            amount,
+            userId: actor.userId,
+            driverId: actor.driverId,
+            bookingId: bookingId && isObjectId(bookingId) ? bookingId : undefined,
+            amount: Number(amount),
             type: 'payment',
             method: 'wallet',
             status: 'completed',
+            metadata: { walletOperation: 'debit', bookingId },
         });
 
         return res.status(200).json({
             success: true,
-            message: `₹${amount} deducted from wallet.`,
-            newBalance: entity.walletBalance,
+            message: 'Amount deducted from wallet.',
+            newBalance: actor.entity.walletBalance,
         });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
 
-// ─── GET /api/payment/wallet/balance ──────────────────────
-// Get wallet balance for user or driver
 exports.getWalletBalance = async (req, res) => {
     try {
-        const { userId, driverId } = req.query;
-        let balance = 0;
+        const actor = await getActor({
+            userId: req.query.userId,
+            driverId: req.query.driverId,
+            req,
+        });
 
-        if (userId) {
-            const user = await User.findOne({ $or: [{ uid: userId }, { _id: userId }] });
-            balance = user?.walletBalance || 0;
-        } else if (driverId) {
-            const driver = await Driver.findById(driverId);
-            balance = driver?.walletBalance || 0;
+        if (!actor.entity) {
+            return res.status(404).json({ success: false, message: 'User/Driver not found.' });
         }
 
-        return res.status(200).json({ success: true, balance });
+        return res.status(200).json({
+            success: true,
+            balance: Number(actor.entity.walletBalance || 0),
+            entityType: actor.entityType,
+        });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
 
-// ─── GET /api/payment/driver/earnings/:driverId ───────────
-// Get driver earnings breakdown
+exports.getWalletHistory = async (req, res) => {
+    try {
+        const actor = await getActor({
+            userId: req.query.userId,
+            driverId: req.query.driverId,
+            req,
+        });
+
+        if (!actor.entity) {
+            return res.status(404).json({ success: false, message: 'User/Driver not found.' });
+        }
+
+        const filter = actor.entityType === 'driver'
+            ? { driverId: actor.entity._id }
+            : { userId: actor.entity._id };
+
+        const page = Math.max(Number(req.query.page || 1), 1);
+        const limit = Math.min(Math.max(Number(req.query.limit || 20), 1), 100);
+        const [transactions, total] = await Promise.all([
+            Transaction.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+            Transaction.countDocuments(filter),
+        ]);
+
+        return res.status(200).json({ success: true, data: transactions, pagination: { page, limit, total } });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.getDriverEarnings = async (req, res) => {
     try {
         const { driverId } = req.params;
-        const driver = await Driver.findById(driverId);
+        const driver = await findDriver(driverId);
         if (!driver) return res.status(404).json({ success: false, message: 'Driver not found.' });
 
         const now = new Date();
-        const weekAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
-        const monthAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
         const [weeklyTxns, monthlyTxns, allTxns] = await Promise.all([
-            Transaction.find({ driverId, status: 'completed', createdAt: { $gte: weekAgo } }),
-            Transaction.find({ driverId, status: 'completed', createdAt: { $gte: monthAgo } }),
-            Transaction.find({ driverId, status: 'completed' }),
+            Transaction.find({ driverId: driver._id, status: 'completed', createdAt: { $gte: weekAgo } }),
+            Transaction.find({ driverId: driver._id, status: 'completed', createdAt: { $gte: monthAgo } }),
+            Transaction.find({ driverId: driver._id, status: 'completed' }),
         ]);
 
-        const sum = (txns) => txns.reduce((acc, t) => acc + (t.driverEarnings || t.amount || 0), 0);
+        const sum = (txns) => txns.reduce((acc, t) => acc + Number(t.driverEarnings || t.amount || 0), 0);
 
         return res.status(200).json({
             success: true,
             data: {
-                walletBalance: driver.walletBalance,
+                walletBalance: Number(driver.walletBalance || 0),
                 weeklyEarnings: sum(weeklyTxns),
                 monthlyEarnings: sum(monthlyTxns),
                 totalEarnings: sum(allTxns),
@@ -283,18 +467,87 @@ exports.getDriverEarnings = async (req, res) => {
     }
 };
 
-// ─── GET /api/payment/invoice/:bookingId ──────────────────
-// Generate GST-compliant invoice as JSON (client renders PDF)
+exports.getDriverWallet = async (req, res) => {
+    try {
+        const driver = await findDriver(req.user?.id || req.user?.uid || req.query.driverId);
+        if (!driver) return res.status(404).json({ success: false, message: 'Driver not found.' });
+
+        const now = new Date();
+        const todayStart = new Date(now);
+        todayStart.setHours(0, 0, 0, 0);
+        const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        const [today, week, payouts] = await Promise.all([
+            Transaction.aggregate([{ $match: { driverId: driver._id, status: 'completed', createdAt: { $gte: todayStart } } }, { $group: { _id: null, total: { $sum: '$driverEarnings' } } }]),
+            Transaction.aggregate([{ $match: { driverId: driver._id, status: 'completed', createdAt: { $gte: weekStart } } }, { $group: { _id: null, total: { $sum: '$driverEarnings' } } }]),
+            Transaction.find({ driverId: driver._id, type: 'withdrawal' }).sort({ createdAt: -1 }).limit(10),
+        ]);
+
+        return res.json({
+            success: true,
+            walletBalance: Number(driver.walletBalance || 0),
+            pendingPayout: Number(driver.walletBalance || 0),
+            todayEarnings: today[0]?.total || 0,
+            weekEarnings: week[0]?.total || 0,
+            payoutHistory: payouts,
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.requestDriverPayout = async (req, res) => {
+    try {
+        const driver = await findDriver(req.user?.id || req.user?.uid || req.body.driverId);
+        if (!driver) return res.status(404).json({ success: false, message: 'Driver not found.' });
+
+        const payoutAmount = Number(req.body.amount || driver.walletBalance || 0);
+        if (payoutAmount < 100) {
+            return res.status(400).json({ success: false, message: 'Minimum payout amount is INR 100.' });
+        }
+        if (Number(driver.walletBalance || 0) < payoutAmount) {
+            return res.status(400).json({ success: false, message: 'Insufficient driver wallet balance.' });
+        }
+
+        driver.walletBalance = Number(driver.walletBalance || 0) - payoutAmount;
+        await driver.save();
+        const payout = await Transaction.create({
+            driverId: driver._id,
+            amount: payoutAmount,
+            type: 'withdrawal',
+            method: 'upi',
+            status: 'pending',
+            metadata: {
+                requestedAt: new Date(),
+                note: 'Manual payout request. Settle via RazorpayX/bank transfer.',
+            },
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: 'Payout initiated',
+            amount: payoutAmount,
+            estimatedSettlement: 'T+1 business day',
+            payout,
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.getInvoice = async (req, res) => {
     try {
         const { bookingId } = req.params;
+        if (!isObjectId(bookingId)) {
+            return res.status(400).json({ success: false, message: 'Invalid booking id.' });
+        }
+
         const booking = await LogisticsBooking.findById(bookingId);
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
 
-        const gstRate = 0.18;
-        const subtotal = booking.vehiclePrice + booking.helperCost + booking.additionalCharges;
-        const discount = booking.discountAmount || 0;
-        const taxableAmount = subtotal - discount;
+        const gstRate = Number(process.env.GST_RATE || 0.18);
+        const subtotal = Number(booking.vehiclePrice || 0) + Number(booking.helperCost || 0) + Number(booking.additionalCharges || 0);
+        const discount = Number(booking.discountAmount || 0);
+        const taxableAmount = Math.max(subtotal - discount, 0);
         const cgst = Math.round(taxableAmount * (gstRate / 2));
         const sgst = Math.round(taxableAmount * (gstRate / 2));
         const totalWithTax = taxableAmount + cgst + sgst;
@@ -314,17 +567,17 @@ exports.getInvoice = async (req, res) => {
                 address: booking.receivedAddress?.fullAddress || booking.dropoff?.address,
             },
             items: [
-                { description: `${booking.vehicleType} Transport Charge`, amount: booking.vehiclePrice },
-                { description: `Helper Cost (${booking.helperCount} helpers)`, amount: booking.helperCost },
-                { description: 'Additional Charges', amount: booking.additionalCharges },
-            ].filter(i => i.amount > 0),
+                { description: `${booking.vehicleType} transport charge`, amount: Number(booking.vehiclePrice || 0) },
+                { description: `Helper cost (${booking.helperCount || 0} helpers)`, amount: Number(booking.helperCost || 0) },
+                { description: 'Additional charges', amount: Number(booking.additionalCharges || 0) },
+            ].filter((item) => item.amount > 0),
             discount,
             taxableAmount,
             cgst,
             sgst,
             totalWithTax,
             status: booking.status,
-            paymentMethod: 'Wallet / UPI',
+            paymentMethod: 'Wallet / UPI / Corporate Billing',
         };
 
         return res.status(200).json({ success: true, data: invoice });

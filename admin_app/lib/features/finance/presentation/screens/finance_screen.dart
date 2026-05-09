@@ -1,35 +1,59 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../dashboard/data/models/request/revenue_analytics_request.dart';
+import '../../../dashboard/presentation/controllers/revenue_analytics_controller.dart';
 
-class FinanceScreen extends StatelessWidget {
+class FinanceScreen extends ConsumerWidget {
   const FinanceScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final revenueAsync = ref.watch(revenueAnalyticsControllerProvider);
+
     return Scaffold(
       backgroundColor: const Color(0xFF101622),
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  _buildKeyMetricsGrid(),
-                  const SizedBox(height: 16),
-                  _buildChartSection(),
-                  const SizedBox(height: 16),
-                  _buildTransactionTable(),
-                ],
+        child: revenueAsync.when(
+          data: (data) => Column(
+            children: [
+              _buildHeader(context, ref),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  children: [
+                    _buildKeyMetricsGrid(data),
+                    const SizedBox(height: 16),
+                    _buildChartSection(data),
+                    const SizedBox(height: 16),
+                    _buildTransactionTable(),
+                  ],
+                ),
               ),
+            ],
+          ),
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                const SizedBox(height: 16),
+                Text("Error: $e", style: const TextStyle(color: Colors.white)),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => ref.read(revenueAnalyticsControllerProvider.notifier).getRevenue(RevenueAnalyticsRequest(period: 'month')),
+                  child: const Text("Retry"),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context, WidgetRef ref) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
@@ -38,7 +62,10 @@ class FinanceScreen extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+          IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+          ),
           const Text(
             "Financials & Settlements",
             style: TextStyle(
@@ -47,10 +74,10 @@ class FinanceScreen extends StatelessWidget {
               color: Colors.white,
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(8),
-            child: const Icon(
-              Icons.calendar_today,
+          IconButton(
+            onPressed: () => ref.read(revenueAnalyticsControllerProvider.notifier).getRevenue(RevenueAnalyticsRequest(period: 'month')),
+            icon: const Icon(
+              Icons.refresh,
               color: Colors.white,
               size: 20,
             ),
@@ -60,7 +87,7 @@ class FinanceScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildKeyMetricsGrid() {
+  Widget _buildKeyMetricsGrid(dynamic data) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -81,7 +108,7 @@ class FinanceScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        "TOTAL COMMISSION",
+                        "TOTAL REVENUE",
                         style: TextStyle(
                           color: Color(0xFF94A3B8),
                           fontSize: 10,
@@ -90,9 +117,9 @@ class FinanceScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        "\$45,280",
-                        style: TextStyle(
+                      Text(
+                        "\$${data.totalRevenue.toStringAsFixed(2)}",
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
@@ -134,7 +161,7 @@ class FinanceScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        "PENDING PAYOUTS",
+                        "AVG ORDER VALUE",
                         style: TextStyle(
                           color: Color(0xFF94A3B8),
                           fontSize: 10,
@@ -143,9 +170,9 @@ class FinanceScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        "\$12,450",
-                        style: TextStyle(
+                      Text(
+                        "\$${data.avgOrderValue.toStringAsFixed(2)}",
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
@@ -191,7 +218,7 @@ class FinanceScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      "SUCCESSFUL TRANS.",
+                      "TOTAL BOOKINGS",
                       style: TextStyle(
                         color: Color(0xFF94A3B8),
                         fontSize: 10,
@@ -200,7 +227,7 @@ class FinanceScreen extends StatelessWidget {
                       ),
                     ),
                     const Text(
-                      "+8% vs last month",
+                      "Current Period",
                       style: TextStyle(
                         color: Color(0xFF10B981),
                         fontSize: 10,
@@ -210,9 +237,9 @@ class FinanceScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  "8,920",
-                  style: TextStyle(
+                Text(
+                  data.totalBookings.toString(),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
@@ -248,7 +275,7 @@ class FinanceScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildChartSection() {
+  Widget _buildChartSection(dynamic data) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
@@ -267,18 +294,18 @@ class FinanceScreen extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Weekly Earnings",
-                      style: TextStyle(
+                    Text(
+                      "Revenue by Service (${data.period})",
+                      style: const TextStyle(
                         color: Color(0xFF94A3B8),
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      "\$45,280",
-                      style: TextStyle(
+                    Text(
+                      "\$${data.totalRevenue.toStringAsFixed(2)}",
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 28,
                         fontWeight: FontWeight.w900,
@@ -302,15 +329,13 @@ class FinanceScreen extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _buildChartBar("M", 0.4, false),
-                  _buildChartBar("T", 0.65, false),
-                  _buildChartBar("W", 0.55, false),
-                  _buildChartBar("T", 0.95, true),
-                  _buildChartBar("F", 0.8, false),
-                  _buildChartBar("S", 0.35, false),
-                  _buildChartBar("S", 0.45, false),
-                ],
+                children: (data.revenueByService as Map<String, double>).entries.map((entry) {
+                  return _buildChartBar(
+                    entry.key.substring(0, 1).toUpperCase(),
+                    entry.value / (data.totalRevenue > 0 ? data.totalRevenue : 1),
+                    entry.value == (data.revenueByService as Map<String, double>).values.reduce((a, b) => a > b ? a : b),
+                  );
+                }).toList(),
               ),
             ),
           ],

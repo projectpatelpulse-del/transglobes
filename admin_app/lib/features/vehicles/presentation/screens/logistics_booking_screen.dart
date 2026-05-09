@@ -998,7 +998,7 @@ class LogisticsBookingScreen extends ConsumerWidget {
     void _showActiveDriversModal(BuildContext context, WidgetRef ref, String bookingId, {String? segmentId, VoidCallback? onAssigned}) {
       // Set filter to active when showing the modal
       Future.microtask(() {
-        ref.read(driverFilterProvider.notifier).setFilter(DriverFilter.active);
+        ref.read(driverFilterProvider.notifier).setFilter(DriverFilter.approved);
       });
   
       showModalBottomSheet(

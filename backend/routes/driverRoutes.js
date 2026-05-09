@@ -12,8 +12,11 @@ const {
     updateStatus,
     updateLocation,
     sendOTP,
-    verifyOTP
+    verifyOTP,
+    getUserDetailsForDriver, // Add This 
+    
 } = require('../controllers/driverController');
+const paymentController = require('../controllers/paymentController');
 const { getDriverPendingBookings } = require('../controllers/logisticsBookingController');
 const { verifyToken } = require('../middlewares/authMiddleware');
 const upload = require('../middlewares/uploadMiddleware');
@@ -96,6 +99,20 @@ router.post('/upload', (req, res, next) => {
 router.post('/fcm-token', verifyToken, (req, res, next) => {
     const { updateFCMToken } = require('../controllers/driverController');
     updateFCMToken(req, res, next);
+});
+
+// GET /api/driver/booking/:bookingId/user-getUserDetailsForDriver
+// FIX: User name, photo, phone not showing on driver ride request card`
+router.get('/booking/:bookingId/user-details', verifyToken, getUserDetailsForDriver);
+router.get('/wallet', verifyToken, paymentController.getDriverWallet);
+router.post('/payout', verifyToken, paymentController.requestDriverPayout);
+router.get('/earnings', verifyToken, (req, res, next) => {
+  req.params.driverId = req.user.id || req.user.uid;
+  return paymentController.getDriverEarnings(req, res, next);
+});
+router.get('/earnings/history', verifyToken, (req, res, next) => {
+  req.params.driverId = req.user.id || req.user.uid;
+  return paymentController.getDriverEarnings(req, res, next);
 });
 
 module.exports = router;

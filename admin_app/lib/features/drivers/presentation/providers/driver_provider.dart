@@ -34,9 +34,9 @@ class DriversNotifier extends AsyncNotifier<List<Driver>> {
     return success;
   }
 
-  Future<bool> updateDriverStatus(String driverId, DriverStatus newStatus) async {
+  Future<bool> updateDriverStatus(String driverId, DriverStatus newStatus, [String? reason]) async {
     final repository = ref.watch(driverRepositoryProvider);
-    final success = await repository.updateDriverStatus(driverId, newStatus);
+    final success = await repository.updateDriverStatus(driverId, newStatus, reason);
     if (success) {
       await getDrivers();
     }
@@ -59,7 +59,7 @@ final driversProvider =
   return DriversNotifier();
 });
 
-enum DriverFilter { all, active, pending, suspended }
+enum DriverFilter { all, approved, pending, suspended }
 
 class DriverFilterNotifier extends Notifier<DriverFilter> {
   @override
@@ -96,7 +96,7 @@ final filteredDriversProvider = Provider<List<Driver>>((ref) {
     data: (drivers) {
       return drivers.where((d) {
         bool statusMatch = true;
-        if (filter == DriverFilter.active)
+        if (filter == DriverFilter.approved)
           statusMatch = d.status == DriverStatus.active;
         else if (filter == DriverFilter.pending)
           statusMatch = d.status == DriverStatus.pending;

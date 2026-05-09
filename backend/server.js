@@ -2,6 +2,7 @@ require("dotenv").config();
 const express = require("express");
 const connectDB = require("./config/db");
 const http = require("http");
+const cors = require('cors');
 const initSocket = require("./socket/socketHandler");
 const {
   requestLogger,
@@ -9,6 +10,8 @@ const {
 } = require("./middlewares/requestLogger");
 
 const app = express();
+app.use(requestLogger); // Moved to top
+
 const requestBuckets = new Map();
 let io = null;
 
@@ -52,47 +55,16 @@ const basicRateLimiter =
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
-// Request logging
-app.use((req, res, next) => {
-  const timestamp = new Date().toISOString();
-  console.log(
-    `[${timestamp}] ${req.method} ${req.originalUrl || req.url} | Origin: ${req.headers.origin || "N/A"}`,
-  );
-  next();
-});
-
-// Robust Manual CORS Middleware
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  // Mirror the origin if it exists, otherwise fallback to wildcard
-  // Using mirrored origin is required when credentials: true
-  if (origin) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-  } else {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-  }
-
-  res.setHeader(
-    "Access-Control-Allow-Methods",
-    "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD",
-  );
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Requested-With, Accept, Origin, X-Dev-Uid, X-Dev-Id, x-dev-uid, x-dev-id, X-Admin-Fallback-Auth, x-admin-fallback-auth",
-  );
-  res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader("Access-Control-Max-Age", "86400"); // Cache preflight for 24 hours
-
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
-  next();
-});
+// CORS Configuration
+app.use(cors({
+  origin: true,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Dev-Uid', 'X-Dev-Id', 'x-dev-uid', 'x-dev-id', 'X-Admin-Fallback-Auth', 'x-admin-fallback-auth']
+}));
 
 app.use(securityHeaders);
 app.use(basicRateLimiter());
-app.use(requestLogger);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -129,6 +101,9 @@ const logisticsBookingRoutes = require("./routes/logisticsBookingRoutes");
 const corporateRoutes = require("./routes/corporateRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const authRoutes = require("./routes/authRoutes");
+const shuttleRoutes = require("./routes/shuttleRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const supervisorApiRoutes = require("./routes/supervisorRoutes");
 const ratingController = require("./controllers/ratingController");
 const { verifyToken } = require("./middlewares/authMiddleware");
 const { updateBilling } = require("./controllers/logisticsBookingController");
@@ -166,6 +141,9 @@ app.use("/api/logistic-goods", logisticGoodRoutes);
 app.use("/api/corporate", corporateRoutes);
 app.use("/api/payment", paymentRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/shuttle", shuttleRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/supervisor", supervisorApiRoutes);
 app.post("/api/ratings", verifyToken, ratingController.submitRating);
 app.get("/api/ratings/booking/:bookingId", ratingController.getBookingRatings);
 app.get("/api/ratings/driver/:driverId", ratingController.getDriverRatings);

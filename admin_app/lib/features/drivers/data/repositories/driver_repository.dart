@@ -20,12 +20,23 @@ class DriverRepository {
     }
   }
 
-  Future<bool> updateDriverStatus(String driverId, DriverStatus status) async {
+  Future<bool> updateDriverStatus(String driverId, DriverStatus status, [String? reason]) async {
     try {
-      final response = await _dio.put(
-        'admin/drivers/$driverId/status',
-        data: {'status': status.name},
-      );
+      String endpoint = '';
+      if (status == DriverStatus.suspended) {
+        endpoint = 'admin/drivers/$driverId/suspend';
+      } else if (status == DriverStatus.active) {
+        endpoint = 'admin/drivers/$driverId/approve';
+      } else {
+        // Fallback for other statuses if needed
+        final response = await _dio.put(
+          'admin/drivers/$driverId/status',
+          data: {'status': status.name},
+        );
+        return response.statusCode == 200;
+      }
+      
+      final response = await _dio.post(endpoint, data: {'reason': reason ?? 'Admin action'});
       return response.statusCode == 200;
     } catch (e) {
       print('Error updating driver status: $e');

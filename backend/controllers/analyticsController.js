@@ -13,6 +13,9 @@ const DelayLog = require('../models/DelayLog');
 // ─── GET /api/admin/analytics/dashboard ──────────────────
 // Full dashboard stats (admin overview)
 exports.getDashboard = async (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     try {
         const now = new Date();
         const todayStart = new Date(now.setHours(0, 0, 0, 0));
@@ -21,7 +24,7 @@ exports.getDashboard = async (req, res) => {
 
         const [
             totalUsers, newUsersToday, newUsersWeek,
-            totalDrivers, activeDrivers, onlineDrivers,
+            totalDrivers, activeDrivers, onlineDrivers, pendingDriverApprovals,
             totalBookings, pendingBookings, activeBookings, completedBookings, cancelledBookings,
             todayBookings, weekBookings,
             revenueAll, revenueMonth, revenueWeek, revenueToday,
@@ -33,6 +36,7 @@ exports.getDashboard = async (req, res) => {
             Driver.countDocuments(),
             Driver.countDocuments({ status: 'active' }),
             Driver.countDocuments({ isOnline: true }),
+            Driver.countDocuments({ status: 'pending' }),
             LogisticsBooking.countDocuments(),
             LogisticsBooking.countDocuments({ status: 'pending' }),
             LogisticsBooking.countDocuments({ status: { $in: ['confirmed', 'processing', 'in_transit'] } }),
@@ -70,11 +74,18 @@ exports.getDashboard = async (req, res) => {
         const avgDriverRating = avgRatingResult.find(r => r._id === 'Driver')?.avg || 0;
         const avgUserRating = avgRatingResult.find(r => r._id === 'User')?.avg || 0;
 
-        return res.status(200).json({
-            success: true,
+        const responseData = {
+            success: true, // for middleware/compatibility
+            totalUsers,
+            activeDrivers,
+            todayBookings,
+            todayRevenue: revenueToday[0]?.total || 0,
+            pendingDriverApprovals,
+            activeRides: activeBookings,
+            // Original nested structure preserved in 'data' for other consumers
             data: {
                 users: { total: totalUsers, today: newUsersToday, week: newUsersWeek },
-                drivers: { total: totalDrivers, active: activeDrivers, online: onlineDrivers },
+                drivers: { total: totalDrivers, active: activeDrivers, online: onlineDrivers, pending: pendingDriverApprovals },
                 bookings: {
                     total: totalBookings, pending: pendingBookings, active: activeBookings,
                     completed: completedBookings, cancelled: cancelledBookings,
@@ -89,7 +100,11 @@ exports.getDashboard = async (req, res) => {
                 ratings: { drivers: Math.round(avgDriverRating * 10) / 10, users: Math.round(avgUserRating * 10) / 10 },
                 trends: { daily: dailyTrend, modes: modeStats },
             },
-        });
+        };
+
+        console.log('[ANALYTICS] Dashboard Data Sent:', JSON.stringify(responseData));
+
+        return res.status(200).json(responseData);
     } catch (error) {
         console.error('[ANALYTICS] Dashboard error:', error);
         return res.status(500).json({ success: false, message: error.message });

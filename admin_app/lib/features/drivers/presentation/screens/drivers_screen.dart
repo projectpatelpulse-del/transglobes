@@ -2,21 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/models/driver_model.dart';
-import '../providers/driver_provider.dart';
+import '../controllers/driver_list_controller.dart';
+import '../../data/models/request/driver_list_request.dart';
+import '../../data/models/response/driver_list_response.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/network_avatar.dart';
 import '../../../../shared/widgets/community_card.dart';
 import '../../../support/presentation/screens/chat_screen.dart';
 import 'package:intl/intl.dart';
 
+import '../providers/driver_provider.dart';
+
 class DriversScreen extends ConsumerWidget {
   const DriversScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final driversAsync = ref.watch(driversProvider);
+    final driversAsync = ref.watch(driverListControllerProvider);
     final filter = ref.watch(driverFilterProvider);
-    final filteredDrivers = ref.watch(filteredDriversProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -62,7 +65,7 @@ class DriversScreen extends ConsumerWidget {
             _buildFilterTabs(ref, filter),
             Expanded(
               child: driversAsync.when(
-                data: (_) => filteredDrivers.isEmpty
+                data: (response) => response.drivers.isEmpty
                     ? const Center(
                         child: Text(
                           'No drivers found',
@@ -70,12 +73,17 @@ class DriversScreen extends ConsumerWidget {
                         ),
                       )
                     : RefreshIndicator(
-                        onRefresh: () => ref.read(driversProvider.notifier).getDrivers(),
+                        onRefresh: () {
+                          final status = filter == DriverFilter.all ? null : 
+                                        filter == DriverFilter.pending ? 'pending_approval' :
+                                        filter == DriverFilter.suspended ? 'suspended' : 'active';
+                          return ref.read(driverListControllerProvider.notifier).getDrivers(DriverListRequest(status: status));
+                        },
                         child: ListView.builder(
                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                          itemCount: filteredDrivers.length,
+                          itemCount: response.drivers.length,
                           itemBuilder: (context, index) {
-                            return _DriverCard(driver: filteredDrivers[index]);
+                            return _DriverCard(driver: response.drivers[index]);
                           },
                         ),
                       ),
@@ -112,7 +120,7 @@ class DriversScreen extends ConsumerWidget {
   Widget _buildFilterTabs(WidgetRef ref, DriverFilter current) {
     final filters = [
       (DriverFilter.all, 'All'),
-      (DriverFilter.active, 'Active'),
+      (DriverFilter.approved, 'Approved'),
       (DriverFilter.pending, 'Pending'),
       (DriverFilter.suspended, 'Suspended'),
     ];
@@ -125,7 +133,13 @@ class DriversScreen extends ConsumerWidget {
         children: filters.map((item) {
           final isSelected = current == item.$1;
           return GestureDetector(
-            onTap: () => ref.read(driverFilterProvider.notifier).setFilter(item.$1),
+            onTap: () {
+              ref.read(driverFilterProvider.notifier).setFilter(item.$1);
+              final status = item.$1 == DriverFilter.all ? null : 
+                             item.$1 == DriverFilter.pending ? 'pending_approval' :
+                             item.$1 == DriverFilter.suspended ? 'suspended' : 'active';
+              ref.read(driverListControllerProvider.notifier).getDrivers(DriverListRequest(status: status));
+            },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               margin: const EdgeInsets.only(right: 8),
@@ -156,16 +170,18 @@ class DriversScreen extends ConsumerWidget {
 }
 
 class _DriverCard extends ConsumerWidget {
-  final Driver driver;
+  final DriverData driver;
   const _DriverCard({required this.driver});
 
-  Color _statusColor(DriverStatus status) {
+  Color _statusColor(String status) {
     switch (status) {
-      case DriverStatus.active:
+      case 'approved':
+      case 'active':
         return AppTheme.success;
-      case DriverStatus.pending:
+      case 'pending':
+      case 'pending_approval':
         return AppTheme.warning;
-      case DriverStatus.suspended:
+      case 'suspended':
         return AppTheme.danger;
       default:
         return AppTheme.textMutedLight;
@@ -212,7 +228,7 @@ class _DriverCard extends ConsumerWidget {
               Navigator.pop(context);
               
               final scaffoldMessenger = ScaffoldMessenger.of(context);
-              final success = await ref.read(driversProvider.notifier).warnDriver(driver.id, reason);
+              final success = await ref.read(driversProvider.notifier).warnDriver(driver.driverId!, reason);
               if (success) {
                 scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Warning sent to driver successfully.')));
               } else {
@@ -229,11 +245,11 @@ class _DriverCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CommunityCard(
-      imageUrl: driver.imageUrl,
+      imageUrl: 'https://images.unsplash.com/photo-1591115765373-520b7a217215?w=200&q=80',
       name: driver.name,
-      subtitle: driver.vehicleInfo ?? driver.email,
+      subtitle: '${driver.vehicleType} • ${driver.phone}',
       avatarBorderColor: _statusColor(driver.status),
-      trailingAction: PopupMenuButton<String>(
+      /* trailingAction: PopupMenuButton<String>(
         icon: const Icon(Icons.more_vert, color: AppTheme.textSecondaryLight),
         color: AppTheme.surfaceColorDark,
         onSelected: (value) async {
@@ -241,17 +257,19 @@ class _DriverCard extends ConsumerWidget {
             _showWarnDialog(context, ref);
           } else if (value == 'suspend') {
             final scaffoldMessenger = ScaffoldMessenger.of(context);
-            final success = await ref.read(driversProvider.notifier).updateDriverStatus(driver.id, DriverStatus.suspended);
+            final success = await ref.read(driversProvider.notifier).updateDriverStatus(driver.driverId, DriverStatus.suspended);
             if (success) {
               scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Driver suspended successfully')));
+              ref.invalidate(driverListControllerProvider);
             } else {
               scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Failed to suspend driver'), backgroundColor: AppTheme.danger));
             }
           } else if (value == 'activate') {
             final scaffoldMessenger = ScaffoldMessenger.of(context);
-            final success = await ref.read(driversProvider.notifier).updateDriverStatus(driver.id, DriverStatus.active);
+            final success = await ref.read(driversProvider.notifier).updateDriverStatus(driver.driverId, DriverStatus.active);
             if (success) {
               scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Driver activated successfully')));
+              ref.invalidate(driverListControllerProvider);
             } else {
                scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Failed to activate driver'), backgroundColor: AppTheme.danger));
             }
@@ -279,6 +297,7 @@ class _DriverCard extends ConsumerWidget {
                 ],
               ),
             ),
+         
           if (driver.status == DriverStatus.suspended)
             const PopupMenuItem<String>(
               value: 'activate',
@@ -291,15 +310,15 @@ class _DriverCard extends ConsumerWidget {
               ),
             ),
         ],
-      ),
+      ), */
       onChat: () {
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => ChatScreen(
-              receiverId: driver.id,
+              receiverId: driver.driverId,
               receiverName: driver.name,
-              receiverImage: driver.imageUrl,
+              receiverImage: 'https://images.unsplash.com/photo-1591115765373-520b7a217215?w=200&q=80',
             ),
           ),
         );
@@ -329,7 +348,7 @@ class _DriverCard extends ConsumerWidget {
                 onPressed: () async {
                   final scaffoldMessenger = ScaffoldMessenger.of(context);
                   Navigator.pop(context);
-                  final success = await ref.read(driversProvider.notifier).deleteDriver(driver.id);
+                  final success = await ref.read(driversProvider.notifier).deleteDriver(driver.driverId);
                   if (success) {
                     scaffoldMessenger.showSnackBar(
                       SnackBar(content: Text('${driver.name} deleted successfully')),
@@ -350,12 +369,12 @@ class _DriverCard extends ConsumerWidget {
   }
 }
 
-class _DriverDetailsModal extends StatelessWidget {
-  final Driver driver;
+class _DriverDetailsModal extends ConsumerWidget {
+  final DriverData driver;
   const _DriverDetailsModal({required this.driver});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       height: MediaQuery.of(context).size.height * 0.9,
       decoration: const BoxDecoration(
@@ -379,7 +398,7 @@ class _DriverDetailsModal extends StatelessWidget {
               children: [
                 Center(
                   child: NetworkAvatarBox(
-                    imageUrl: driver.imageUrl,
+                    imageUrl: 'https://images.unsplash.com/photo-1591115765373-520b7a217215?w=200&q=80',
                     name: driver.name,
                     size: 120,
                     shape: BoxShape.circle,
@@ -398,13 +417,10 @@ class _DriverDetailsModal extends StatelessWidget {
                 
                 const Text("BASIC INFORMATION", style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 1.5)),
                 const SizedBox(height: 16),
-                _buildInfoRow('Driver ID', driver.id),
-                _buildInfoRow('Status', driver.status.name.toUpperCase()),
-                _buildInfoRow('Email', driver.email),
-                _buildInfoRow('Phone', driver.mobileNumber ?? 'N/A'),
-                _buildInfoRow('Date of Birth', driver.dob != null ? DateFormat('dd MMM yyyy').format(driver.dob!) : 'N/A'),
-                _buildInfoRow('Rating', driver.rating.toStringAsFixed(1)),
-                _buildInfoRow('Wallet Balance', '₹${driver.walletBalance.toStringAsFixed(2)}'),
+                _buildInfoRow('Driver ID', driver.driverId),
+                _buildInfoRow('Phone', driver.phone),
+                _buildInfoRow('Vehicle Type', driver.vehicleType),
+                _buildInfoRow('Submitted At', driver.submittedAt),
                 
                 const SizedBox(height: 32),
                 const Text("VEHICLE DETAILS", style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 1.5)),
@@ -430,8 +446,109 @@ class _DriverDetailsModal extends StatelessWidget {
                 _buildDocumentSection("Signature", driver.signatureUrl),
                 
                 const SizedBox(height: 48),
+                Row(
+                  children: [
+                    if (driver.status != 'suspended')
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showSuspendDialog(context, ref),
+                          icon: const Icon(Icons.block, color: AppTheme.danger),
+                          label: const Text('Suspend', style: TextStyle(color: AppTheme.danger)),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            side: const BorderSide(color: AppTheme.danger),
+                          ),
+                        ),
+                      ),
+                    if (driver.status != 'suspended' && driver.status != 'active' && driver.status != 'approved')
+                      const SizedBox(width: 16),
+                    if (driver.status != 'active' && driver.status != 'approved')
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            final success = await ref.read(driversProvider.notifier).updateDriverStatus(driver.driverId, DriverStatus.active);
+                            if (success) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Driver approved successfully', style: TextStyle(color: Colors.white)), backgroundColor: AppTheme.success));
+                                Navigator.pop(context);
+                              }
+                              ref.invalidate(driverListControllerProvider);
+                            } else {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to approve driver'), backgroundColor: AppTheme.danger));
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+                          label: const Text('Approve', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.success,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 32),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSuspendDialog(BuildContext context, WidgetRef ref) {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surfaceColorDark,
+        title: Text('Suspend ${driver.name}', style: const TextStyle(color: Colors.white)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Enter reason for suspension:', style: TextStyle(color: AppTheme.textSecondaryLight)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                hintText: 'e.g. Fraudulent activity...',
+                hintStyle: TextStyle(color: AppTheme.textMutedLight),
+                border: OutlineInputBorder(),
+                filled: true,
+                fillColor: AppTheme.backgroundColorDark,
+              ),
+              maxLines: 3,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger, foregroundColor: Colors.white),
+            onPressed: () async {
+              if (controller.text.trim().isEmpty) return;
+              final reason = controller.text.trim();
+              Navigator.pop(ctx);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              final navigator = Navigator.of(context);
+              
+              final success = await ref.read(driversProvider.notifier).updateDriverStatus(driver.driverId, DriverStatus.suspended, reason);
+              if (success) {
+                scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Driver suspended successfully')));
+                navigator.pop(); // close the bottom sheet
+                ref.invalidate(driverListControllerProvider);
+              } else {
+                scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Failed to suspend driver'), backgroundColor: AppTheme.danger));
+              }
+            },
+            child: const Text('Suspend'),
           ),
         ],
       ),

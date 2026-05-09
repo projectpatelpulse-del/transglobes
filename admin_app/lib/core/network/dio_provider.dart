@@ -2,8 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:flutter/foundation.dart';
-
+import 'api_interceptor.dart';
 import 'deploy_hosts.dart';
 
 String _resolveAdminApiBaseUrl() {
@@ -14,42 +13,37 @@ String _resolveAdminApiBaseUrl() {
     return '$kVpsApiOrigin/api/';
   }
 
-  if (kIsWeb) {
-    final host = Uri.base.host.toLowerCase();
-    if (host == 'localhost' ||
-        host == '127.0.0.1' ||
-        host == '0.0.0.0' ||
-        host == '::1') {
-      return localUrl;
-    }
-  }
-
-  return prodUrl;
+  return localUrl; // For local development on web/mobile
 }
 
 final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: _resolveAdminApiBaseUrl(),
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: _resolveAdminApiBaseUrl(),
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 10),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    ),
+  );
 
-  dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) async {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      return handler.next(options);
-    },
-    onError: (DioException e, handler) {
-      if (e.response?.statusCode == 401) {
-        // Handle unauthenticated state?
-      }
-      return handler.next(e);
-    },
-  ));
+  // Auth Interceptor for adding Bearer tokens
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final prefs = await SharedPreferences.getInstance();
+        final token = prefs.getString('token');
+        if (token != null) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+        return handler.next(options);
+      },
+    ),
+  );
+
+  // Centralized Logger Interceptor for all APIs
+  dio.interceptors.add(ApiInterceptor());
 
   return dio;
 });

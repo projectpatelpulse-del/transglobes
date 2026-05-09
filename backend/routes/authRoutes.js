@@ -2,12 +2,12 @@ const express = require('express');
 const router = express.Router();
 
 const userController = require('../controllers/userController');
-const adminSignupController = require('../controllers/adminsigup');
+const adminSignupController = require('../controllers/adminSignupController');
 const adminController = require('../controllers/adminController');
 const corporateController = require('../controllers/corporateController');
 const { verifyToken } = require('../middlewares/authMiddleware');
 const { verifyAdminToken } = require('../middlewares/authMiddlewareAdmin');
-
+const sessionBlacklist = require('../utils/sessionBlacklist');
 // User auth/profile compatibility routes
 router.post('/send-otp', userController.registerPhone);
 router.post('/verify-otp', userController.registerPhone);
@@ -15,6 +15,9 @@ router.post('/refresh', (req, res) => {
   return res.status(200).json({ success: true, message: 'Token refresh not required for current auth flow.' });
 });
 router.post('/logout', (req, res) => {
+  let token = req.headers.authorization;
+  if (token && token.startsWith('Bearer ')) token = token.split(' ')[1];
+  sessionBlacklist.add(token);
   return res.status(200).json({ success: true, message: 'Logged out.' });
 });
 router.get('/profile', userController.getProfile);

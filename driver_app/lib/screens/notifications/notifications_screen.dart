@@ -1,14 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
-import '../../providers/notification_provider.dart';
+import '../../features/driver/controllers/driver_providers.dart';
+import '../../core/network/api_state.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notifications = ref.watch(notificationProvider);
+    final notificationState = ref.watch(notificationControllerProvider);
+
+    // Initial fetch
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (notificationState.status == ApiStatus.initial) {
+        ref.read(notificationControllerProvider.notifier).getNotifications();
+      }
+    });
+
+    final notifications = notificationState.data?.notifications ?? [];
 
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
@@ -18,7 +28,7 @@ class NotificationsScreen extends ConsumerWidget {
         title: const Text('Notifications', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700, fontSize: 18)),
         actions: [
           TextButton(
-            onPressed: () => ref.read(notificationProvider.notifier).markAllRead(),
+            onPressed: () {}, // Mark all read - placeholder for now
             child: const Text('Mark all read', style: TextStyle(color: AppTheme.neonGreen, fontSize: 13)),
           ),
         ],
@@ -37,7 +47,7 @@ class NotificationsScreen extends ConsumerWidget {
                 return Dismissible(
                   key: Key(n.id),
                   direction: DismissDirection.endToStart,
-                  onDismissed: (_) => ref.read(notificationProvider.notifier).dismiss(n.id),
+                  onDismissed: (_) {}, // Placeholder
                   background: Container(
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.only(right: 20),
@@ -46,7 +56,7 @@ class NotificationsScreen extends ConsumerWidget {
                     child: const Icon(Icons.delete_outline, color: AppTheme.offlineRed),
                   ),
                   child: GestureDetector(
-                    onTap: () => ref.read(notificationProvider.notifier).markRead(n.id),
+                    onTap: () {}, // Placeholder
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
                       margin: const EdgeInsets.only(bottom: 10),

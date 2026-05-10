@@ -1,3 +1,4 @@
+import 'package:driver_app/models/driver_model.dart';
 import 'package:flutter/material.dart';
 import '../screens/auth/auth_screen.dart';
 import '../screens/auth/registration_flow.dart';
@@ -7,7 +8,6 @@ import '../screens/wallet/payout_screen.dart';
 import '../screens/wallet/bank_accounts_screen.dart';
 import '../screens/onboarding/onboarding_screen.dart';
 import '../screens/profile/edit_profile_screen.dart';
-import '../models/driver_model.dart';
 
 class AppRouter {
   static const String auth = '/auth';
@@ -37,7 +37,8 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => const BankAccountsScreen());
       case editProfile:
         final driver = settings.arguments as DriverModel;
-        return MaterialPageRoute(builder: (_) => EditProfileScreen(driver: driver));
+        return MaterialPageRoute(
+            builder: (_) => EditProfileScreen(driver: driver));
       default:
         return MaterialPageRoute(
           builder: (_) => Scaffold(

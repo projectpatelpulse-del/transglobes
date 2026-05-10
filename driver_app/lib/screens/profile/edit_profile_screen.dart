@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../models/driver_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/driver_service.dart';
-import '../../models/driver_model.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   final DriverModel driver;

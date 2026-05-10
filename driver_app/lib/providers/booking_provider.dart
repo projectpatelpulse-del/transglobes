@@ -5,19 +5,13 @@ import '../services/driver_service.dart';
 import '../services/socket_service.dart';
 import '../models/booking_model.dart';
 
-// ---------------------------------------------------------------------------
-// BookingNotifier – handles the full booking lifecycle
-// ---------------------------------------------------------------------------
 class BookingNotifier extends Notifier<List<BookingModel>> {
   Timer? _pollingTimer;
 
-  /// Tracks IDs being optimistically updated (prevent poll from overwriting)
   final Set<String> _updatingIds = {};
 
-  /// Tracks IDs this driver has REJECTED locally (prevent re-adding to pending)
-  /// Now persistent to survive app restarts and refreshes.
   Set<String> _rejectedIds = {};
-  
+
   static const String _rejectedIdsKey = 'rejected_booking_ids';
 
   @override
@@ -44,7 +38,8 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
 
     // ── 2. Another driver accepted — remove from ALL drivers' pending ────────
     socket.rideAssignedStream.listen((data) {
-      final rideId = data['rideId']?.toString() ?? data['bookingId']?.toString();
+      final rideId =
+          data['rideId']?.toString() ?? data['bookingId']?.toString();
       if (rideId != null) {
         state = state.where((b) {
           if (b.id != rideId) return true;
@@ -92,7 +87,7 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
     try {
       final service = ref.read(driverServiceProvider);
       final list = await service.getDriverBookings();
-      
+
       // Merge: keep optimistic local state for IDs being updated
       final mergedRows = list.map((remote) {
         if (_updatingIds.contains(remote.id)) {
@@ -104,7 +99,14 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
 
       // ── Preservation Logic ────────────────────────────────────────────────
       // Keep only active and historical items that still have meaning after a refresh.
-      const activeStatuses = {'accepted', 'confirmed', 'on_the_way', 'arrived', 'ongoing', 'in_transit'};
+      const activeStatuses = {
+        'accepted',
+        'confirmed',
+        'on_the_way',
+        'arrived',
+        'ongoing',
+        'in_transit'
+      };
       final localActiveOrders = state.where((b) {
         if (!activeStatuses.contains(b.status)) return false;
         if (mergedRows.any((r) => r.id == b.id)) return false;
@@ -112,7 +114,14 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
       }).toList();
 
       // Preserve completed/rejected history cards if the backend response is still catching up.
-      const historyStatuses = {'rejected', 'completed', 'delivered', 'cancelled', 'accepted', 'confirmed'};
+      const historyStatuses = {
+        'rejected',
+        'completed',
+        'delivered',
+        'cancelled',
+        'accepted',
+        'confirmed'
+      };
       final localHistoryOrders = state.where((b) {
         if (!historyStatuses.contains(b.status)) return false;
         if (mergedRows.any((r) => r.id == b.id)) return false;
@@ -120,12 +129,11 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
       }).toList();
 
       state = [...mergedRows, ...localActiveOrders, ...localHistoryOrders];
-      
+
       // deduplicate
       final seenIds = <String>{};
       state = state.where((b) => seenIds.add(b.id)).toList();
       print('>>> SYNC COMPLETE: ${state.length} bookings in total memory');
-      
     } catch (e) {
       print('❗️ Error fetching bookings: $e');
     }
@@ -187,14 +195,18 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
 
   // ─── Fare Update ──────────────────────────────────────────────────────────
   void updateBookingFare(String id, double newFare) {
-    state = state.map((b) => b.id == id ? b.copyWith(fare: newFare) : b).toList();
+    state =
+        state.map((b) => b.id == id ? b.copyWith(fare: newFare) : b).toList();
     print('>>> Updated fare for booking $id to ₹$newFare');
   }
 
   // ─── Status updates ───────────────────────────────────────────────────────
-  Future<void> updateStatus(String id, String newStatus, {double? actualFare}) async {
+  Future<void> updateStatus(String id, String newStatus,
+      {double? actualFare}) async {
     _updatingIds.add(id);
-    state = state.map((b) => b.id == id ? b.copyWith(status: newStatus) : b).toList();
+    state = state
+        .map((b) => b.id == id ? b.copyWith(status: newStatus) : b)
+        .toList();
 
     try {
       final service = ref.read(driverServiceProvider);
@@ -211,14 +223,16 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
   }
 
   void startTrip(String id) => updateStatus(id, 'ongoing');
-  void completeTrip(String id, double fare) => updateStatus(id, 'completed', actualFare: fare);
+  void completeTrip(String id, double fare) =>
+      updateStatus(id, 'completed', actualFare: fare);
   void markOnTheWay(String id) => updateStatus(id, 'on_the_way');
   void markArrived(String id) => updateStatus(id, 'arrived');
 
   void addBooking(BookingModel booking) {
     if (state.any((b) => b.id == booking.id)) return;
-    if (_rejectedIds.contains(booking.id)) return; 
-    if (booking.status == 'pending' || booking.status == 'pending_for_driver') return;
+    if (_rejectedIds.contains(booking.id)) return;
+    if (booking.status == 'pending' || booking.status == 'pending_for_driver')
+      return;
     state = [booking, ...state];
   }
 
@@ -226,7 +240,9 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
     try {
       final service = ref.read(driverServiceProvider);
       await service.verifyOtp(id, otp);
-      state = state.map((b) => b.id == id ? b.copyWith(status: 'ongoing') : b).toList();
+      state = state
+          .map((b) => b.id == id ? b.copyWith(status: 'ongoing') : b)
+          .toList();
     } catch (e) {
       print('❗️ Error verifying OTP: $e');
       rethrow;
@@ -236,31 +252,60 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
   bool _isLogisticsBooking(BookingModel b) {
     if (b.vehicleType == 'truck') return true;
     final sub = b.subType.toLowerCase();
-    return ['train', 'flight', 'ship', 'sea', 'cargo', 'logistics', 'flatbed', 'pickup', 'container', 'sea cargo'].any(sub.contains);
+    return [
+      'train',
+      'flight',
+      'ship',
+      'sea',
+      'cargo',
+      'logistics',
+      'flatbed',
+      'pickup',
+      'container',
+      'sea cargo'
+    ].any(sub.contains);
   }
 }
 
 // ---------------------------------------------------------------------------
 // Provider declarations
 // ---------------------------------------------------------------------------
-final bookingProvider = NotifierProvider<BookingNotifier, List<BookingModel>>(BookingNotifier.new);
+final bookingProvider =
+    NotifierProvider<BookingNotifier, List<BookingModel>>(BookingNotifier.new);
 
 final pendingBookingsProvider = Provider<List<BookingModel>>((ref) {
-  return ref.watch(bookingProvider).where((b) =>
-    b.status == 'processing'
-  ).toList();
+  return ref
+      .watch(bookingProvider)
+      .where((b) => b.status == 'processing')
+      .toList();
 });
 
 final activeBookingsProvider = Provider<List<BookingModel>>((ref) {
-  return ref.watch(bookingProvider).where((b) =>
-    ['accepted', 'on_the_way', 'arrived', 'ongoing', 'confirmed', 'in_transit'].contains(b.status)
-  ).toList();
+  return ref
+      .watch(bookingProvider)
+      .where((b) => [
+            'accepted',
+            'on_the_way',
+            'arrived',
+            'ongoing',
+            'confirmed',
+            'in_transit'
+          ].contains(b.status))
+      .toList();
 });
 
 final historyBookingsProvider = Provider<List<BookingModel>>((ref) {
-  return ref.watch(bookingProvider).where((b) =>
-    ['completed', 'cancelled', 'rejected', 'delivered', 'accepted', 'confirmed'].contains(b.status)
-  ).toList();
+  return ref
+      .watch(bookingProvider)
+      .where((b) => [
+            'completed',
+            'cancelled',
+            'rejected',
+            'delivered',
+            'accepted',
+            'confirmed'
+          ].contains(b.status))
+      .toList();
 });
 
 final currentActiveBookingProvider = Provider<BookingModel?>((ref) {

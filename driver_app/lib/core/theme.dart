@@ -156,7 +156,8 @@ class AppTheme {
         onBackground: darkTextPrimary,
       ),
       scaffoldBackgroundColor: darkBg,
-      textTheme: GoogleFonts.notoSansTextTheme(ThemeData.dark().textTheme).copyWith(
+      textTheme:
+          GoogleFonts.notoSansTextTheme(ThemeData.dark().textTheme).copyWith(
         displayLarge: GoogleFonts.lexend(
           fontSize: 32,
           fontWeight: FontWeight.bold,
@@ -178,10 +179,10 @@ class AppTheme {
           color: darkTextPrimary,
         ),
         bodyLarge: GoogleFonts.notoSans(fontSize: 16, color: darkTextPrimary),
-        bodyMedium: GoogleFonts.notoSans(fontSize: 14, color: darkTextSecondary),
+        bodyMedium:
+            GoogleFonts.notoSans(fontSize: 14, color: darkTextSecondary),
         bodySmall: GoogleFonts.notoSans(fontSize: 12, color: darkTextSecondary),
       ),
-
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: neonGreen,
@@ -219,7 +220,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: darkDivider.withOpacity(0.5), width: 1),
         ),
-        color: const Color(0xFF242736),  
+        color: const Color(0xFF242736),
       ),
     );
   }

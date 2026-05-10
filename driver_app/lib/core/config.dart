@@ -32,7 +32,7 @@ class AppConfig {
     final p = Uri.base.port;
     return h == '72.61.172.182' && p == 8085;
   }
-  
+
   static String get apiBaseUrl {
     if (_overrideApiBaseUrl.isNotEmpty) {
       return _overrideApiBaseUrl;
@@ -67,10 +67,10 @@ class AppConfig {
     }
     return _defaultBackendUrl;
   }
-  
+
   // Google Maps API Key
   static String get googleMapsApiKey => dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
-  
+
   // Service Types
   static const String serviceCab = 'cab';
   static const String serviceTruck = 'truck';

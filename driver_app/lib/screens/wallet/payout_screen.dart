@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../providers/wallet_provider.dart';
+import '../../features/driver/controllers/driver_providers.dart';
+import '../../core/network/api_state.dart';
 import 'bank_accounts_screen.dart';
 
 class PayoutScreen extends ConsumerStatefulWidget {
@@ -20,6 +22,7 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Bridging: Using legacy provider for bank accounts for now
       final accounts = ref.read(walletProvider).bankAccounts;
       if (accounts.isNotEmpty) {
         setState(() {
@@ -32,7 +35,9 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wallet = ref.watch(walletProvider);
+    final walletState = ref.watch(walletControllerProvider);
+    final wallet = walletState.data;
+    final legacyWallet = ref.watch(walletProvider); // Bridging for bank accounts
 
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
@@ -64,7 +69,7 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
                 children: [
                   const Text('Available for Payout', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 13)),
                   const SizedBox(height: 8),
-                  Text('₹${wallet.balance.toStringAsFixed(2)}', style: const TextStyle(color: AppTheme.darkTextPrimary, fontSize: 32, fontWeight: FontWeight.w900)),
+                  Text('₹${wallet?.balance.toStringAsFixed(2) ?? '0.00'}', style: const TextStyle(color: AppTheme.darkTextPrimary, fontSize: 32, fontWeight: FontWeight.w900)),
                 ],
               ),
             ),
@@ -87,8 +92,9 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
               ),
               onChanged: (val) {
                 final amt = double.tryParse(val) ?? 0;
+                final balance = wallet?.balance ?? 0;
                 setState(() {
-                  _error = amt > wallet.balance ? 'Amount exceeds available balance' : null;
+                  _error = amt > balance ? 'Amount exceeds available balance' : null;
                 });
               },
             ),
@@ -100,7 +106,7 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
             const SizedBox(height: 12),
             Wrap(
               spacing: 12,
-              children: [500.0, 1000.0, 2000.0, wallet.balance].map((a) =>
+              children: [500.0, 1000.0, 2000.0, wallet?.balance ?? 0.0].map((a) =>
                 ActionChip(
                   label: Text('₹${a.toStringAsFixed(0)}'),
                   onPressed: () {
@@ -128,7 +134,7 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            ...wallet.bankAccounts.map((account) => 
+            ...legacyWallet.bankAccounts.map((account) => 
               GestureDetector(
                 onTap: () => setState(() => _selectedAccount = account),
                 child: Container(
@@ -195,20 +201,31 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
 
   bool _canSubmit() {
     final amt = double.tryParse(_amountController.text) ?? 0;
-    return amt > 0 && amt <= ref.read(walletProvider).balance && _selectedAccount != null && _error == null;
+    final balance = ref.read(walletControllerProvider).data?.balance ?? 0;
+    return amt > 0 && amt <= balance && _selectedAccount != null && _error == null;
   }
 
-  void _submit() {
+  void _submit() async {
     final amt = double.parse(_amountController.text);
-    ref.read(walletProvider.notifier).requestPayout(amt, _selectedAccount!.id);
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Withdrawal request of ₹${amt.toStringAsFixed(0)} submitted!'),
-        backgroundColor: AppTheme.neonGreen,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    final payoutNotifier = ref.read(payoutControllerProvider.notifier);
+    
+    await payoutNotifier.requestPayout(amt, 'bank_transfer'); // Using primary account logic
+    
+    if (mounted) {
+      final state = ref.read(payoutControllerProvider);
+      if (state.status == ApiStatus.success) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Withdrawal request of ₹${amt.toStringAsFixed(0)} submitted!'),
+            backgroundColor: AppTheme.neonGreen,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      } else if (state.status == ApiStatus.error) {
+        setState(() => _error = state.message);
+      }
+    }
   }
 }

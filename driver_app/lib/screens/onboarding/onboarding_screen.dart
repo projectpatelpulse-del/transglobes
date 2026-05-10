@@ -59,6 +59,56 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     _animController = AnimationController(duration: const Duration(milliseconds: 400), vsync: this);
     _fadeAnim = Tween<double>(begin: 0, end: 1).animate(CurvedAnimation(parent: _animController, curve: Curves.easeIn));
     _animController.forward();
+    
+    // Pre-fill from existing profile data to avoid duplicate entries
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadProfileData();
+    });
+  }
+
+  Future<void> _loadProfileData() async {
+    try {
+      final profile = await ref.read(driverProfileProvider.future);
+      if (profile != null) {
+        setState(() {
+          if (profile.name != null && profile.name!.isNotEmpty) {
+            _nameCtrl.text = profile.name!;
+          }
+          if (profile.phoneNumber != null && profile.phoneNumber!.isNotEmpty) {
+            _phoneCtrl.text = profile.phoneNumber!;
+          }
+          if (profile.aadharCardNumber != null && profile.aadharCardNumber!.isNotEmpty) {
+            _aadharCtrl.text = profile.aadharCardNumber!;
+          }
+          if (profile.panCardNumber != null && profile.panCardNumber!.isNotEmpty) {
+            _panCtrl.text = profile.panCardNumber!;
+          }
+          
+          // Pre-fill vehicle details if available
+          if (profile.vehicleNumberPlate != null && profile.vehicleNumberPlate!.isNotEmpty) {
+            _plateCtrl.text = profile.vehicleNumberPlate!;
+          }
+          if (profile.vehicleModel != null && profile.vehicleModel!.isNotEmpty) {
+            _modelCtrl.text = profile.vehicleModel!;
+          }
+          if (profile.vehicleYear != null && profile.vehicleYear!.isNotEmpty) {
+            _yearCtrl.text = profile.vehicleYear!;
+          }
+          if (profile.drivingLicenseNumber != null && profile.drivingLicenseNumber!.isNotEmpty) {
+            _licenseCtrl.text = profile.drivingLicenseNumber!;
+          }
+          if (profile.dob != null && profile.dob!.isNotEmpty) {
+            try {
+              _dob = DateTime.parse(profile.dob!);
+            } catch (e) {
+              debugPrint('Error parsing DOB: $e');
+            }
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading profile for onboarding: $e');
+    }
   }
 
   @override
@@ -236,7 +286,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
       final user = auth.currentUser;
       if (user == null) throw Exception('User not logged in');
       
-      final token = await user.getIdToken();
+      final token = await auth.getIdToken();
 
       // 0. Use dev bypass if token is null or if we are targeting localhost (to avoid Firebase verification issues during dev)
       final bool isLocal = AppConfig.apiBaseUrl.toLowerCase().contains('localhost') || AppConfig.apiBaseUrl.toLowerCase().contains('127.0.0.1');
@@ -540,31 +590,71 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
           const SizedBox(height: 6),
           const Text('Tell us about yourself. You must be 18+.', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 14)),
           const SizedBox(height: 24),
-          _buildTextField('Full Name', _nameCtrl, Icons.person_outline, 
-            hintText: 'Enter your full name',
-            textCapitalization: TextCapitalization.words,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]'))]),
-          const SizedBox(height: 14),
+          
+          // Only show fields that weren't captured during registration
+          if (_nameCtrl.text.isEmpty) ...[
+            _buildTextField('Full Name', _nameCtrl, Icons.person_outline, 
+              hintText: 'Enter your full name',
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]'))]),
+            const SizedBox(height: 14),
+          ],
+          
           _buildTextField('Phone Number', _phoneCtrl, Icons.phone_outlined, 
             hintText: 'Enter 10-digit mobile number',
             keyboardType: TextInputType.phone, 
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)]),
           const SizedBox(height: 14),
+          
           _buildTextField('Driving License No.', _licenseCtrl, Icons.badge_outlined,
             hintText: 'e.g. MH-12-20110012345',
             textCapitalization: TextCapitalization.characters,
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\-\s]')), LengthLimitingTextInputFormatter(20)]),
           const SizedBox(height: 14),
-          _buildTextField('Aadhar Card No.', _aadharCtrl, Icons.credit_card_outlined, 
-            hintText: 'Enter 12-digit Aadhar number',
-            keyboardType: TextInputType.number, 
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)]),
-          const SizedBox(height: 14),
-          _buildTextField('PAN Card No.', _panCtrl, Icons.account_balance_wallet_outlined,
-            hintText: 'Enter 10-digit PAN number',
-            textCapitalization: TextCapitalization.characters,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')), LengthLimitingTextInputFormatter(10)]),
-          const SizedBox(height: 14),
+          
+          if (_aadharCtrl.text.isEmpty) ...[
+            _buildTextField('Aadhar Card No.', _aadharCtrl, Icons.credit_card_outlined, 
+              hintText: 'Enter 12-digit Aadhar number',
+              keyboardType: TextInputType.number, 
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)]),
+            const SizedBox(height: 14),
+          ],
+          
+          if (_panCtrl.text.isEmpty) ...[
+            _buildTextField('PAN Card No.', _panCtrl, Icons.account_balance_wallet_outlined,
+              hintText: 'Enter 10-digit PAN number',
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')), LengthLimitingTextInputFormatter(10)]),
+            const SizedBox(height: 14),
+          ],
+          
+          // Show summary of already provided info if any
+          if (_nameCtrl.text.isNotEmpty || _aadharCtrl.text.isNotEmpty || _panCtrl.text.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.neonGreen.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.neonGreen.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.verified, color: AppTheme.neonGreen, size: 16),
+                      SizedBox(width: 8),
+                      Text('Registration Info Verified', style: TextStyle(color: AppTheme.neonGreen, fontSize: 13, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('Basic details like Name, Aadhar, and PAN have been carried over from your registration.', 
+                    style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
           
           // DOB Picker
           GestureDetector(

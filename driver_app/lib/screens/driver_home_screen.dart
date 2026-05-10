@@ -18,6 +18,10 @@ import 'package:driver_app/screens/booking/booking_detail_screen.dart';
 import 'package:driver_app/services/socket_service.dart';
 import 'package:driver_app/providers/booking_provider.dart';
 import 'package:flutter/foundation.dart';
+import 'package:driver_app/features/driver/controllers/driver_providers.dart';
+import 'package:driver_app/features/driver/models/request/update_location_request.dart';
+import 'package:driver_app/core/network/api_state.dart';
+import 'package:driver_app/features/driver/models/response/driver_profile_response.dart';
 
 // ── Providers ──
 class DriverStatusNotifier extends Notifier<DriverStatus> {
@@ -27,11 +31,9 @@ class DriverStatusNotifier extends Notifier<DriverStatus> {
     if (state == value) return;
     state = value;
     
-    // Sync with backend service
+    // Sync with backend service using new controller
     final isOnline = value != DriverStatus.offline;
-    ref.read(driverServiceProvider).setOnline(isOnline).catchError((e) {
-      debugPrint("Error syncing online status: $e");
-    });
+    ref.read(updateDriverStatusControllerProvider.notifier).updateOnlineStatus(isOnline);
   }
 }
 
@@ -123,28 +125,27 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       CurvedAnimation(parent: _onlineBannerController, curve: Curves.easeIn),
     );
 
-    // Socket connection listener
-    ref.listenManual(driverProfileProvider, (previous, next) {
-      next.whenData((driverProfile) {
-        if (driverProfile != null) {
-          final socketService = ref.read(socketServiceProvider);
-          socketService.connect(driverProfile.id, name: driverProfile.name);
-          
-          _connectionSub?.cancel();
-          _connectionSub = socketService.connectionSuccessStream.listen((data) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(data['message'] ?? 'Connected successfully!'),
-                  backgroundColor: Colors.green,
-                  behavior: SnackBarBehavior.floating,
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-            }
-          });
-        }
-      });
+    // Listen to profile updates
+    ref.listenManual(driverProfileControllerProvider, (previous, next) {
+      if (next.status == ApiStatus.success && next.data != null) {
+        final driverProfile = next.data!;
+        final socketService = ref.read(socketServiceProvider);
+        socketService.connect(driverProfile.id, name: driverProfile.name);
+        
+        _connectionSub?.cancel();
+        _connectionSub = socketService.connectionSuccessStream.listen((data) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(data['message'] ?? 'Connected successfully!'),
+                backgroundColor: Colors.green,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        });
+      }
     });
 
     // Listen to changes in the pendingBookingsProvider (POLLING results)
@@ -183,10 +184,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     });
 
     // Initial connection attempt if profile is already there
-    final initialProfile = ref.read(driverProfileProvider).value;
-    if (initialProfile != null) {
-      ref.read(socketServiceProvider).connect(initialProfile.id, name: initialProfile.name);
+    final profileState = ref.read(driverProfileControllerProvider);
+    if (profileState.status == ApiStatus.success && profileState.data != null) {
+      ref.read(socketServiceProvider).connect(profileState.data!.id, name: profileState.data!.name);
+    } else {
+      // Fetch profile if not already loaded
+      ref.read(driverProfileControllerProvider.notifier).getDriverProfile();
     }
+
+    // Fetch current booking to resume any active trip
+    ref.read(currentBookingControllerProvider.notifier).getCurrentBooking();
 
     // Socket listeners for live ride requests
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -305,6 +312,17 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     ).listen((position) {
       if (mounted) {
         setState(() => _currentPosition = position);
+        
+        // Polling: Update location on backend if trip is in progress
+        final currentBooking = ref.read(currentActiveBookingProvider);
+        if (currentBooking != null && currentBooking.status == 'ongoing') {
+          ref.read(driverRepositoryProvider).updateLiveLocation(UpdateLocationRequest(
+            lat: position.latitude,
+            lng: position.longitude,
+            heading: position.heading,
+            bookingId: currentBooking.id,
+          )).catchError((e) => debugPrint("Location sync error: $e"));
+        }
       }
     });
   }
@@ -377,13 +395,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     final isOnline = status != DriverStatus.offline;
     final vehicleType = ref.watch(vehicleTypeProvider);
     final showRequest = ref.watch(showRequestProvider);
-    final driverProfile = ref.watch(driverProfileProvider);
+    final driverProfileState = ref.watch(driverProfileControllerProvider);
 
     return Theme(
       data: AppTheme.darkDriverTheme,
       child: Scaffold(
         backgroundColor: AppTheme.darkBg,
-        drawer: _buildDrawer(driverProfile, vehicleType),
+        drawer: _buildDrawer(driverProfileState, vehicleType),
         body: Stack(
           children: [
             // MAP LAYER
@@ -455,7 +473,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   children: [
                     Row(
                       children: [
-                        _buildProfileAvatar(driverProfile),
+                        _buildProfileAvatar(driverProfileState),
                         const SizedBox(width: 12),
                         StatusChip(
                           status: status,
@@ -520,8 +538,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   adminId: '69a022ae5b6a588bae493d9d', // Default Admin Gaurav
                   adminName: 'Gaurav (Admin)',
                   onAccept: (fare) async {
-                    final driverProfile = ref.read(driverProfileProvider).value;
-                    if (driverProfile == null) return;
+                    final profileState = ref.read(driverProfileControllerProvider);
+                    if (profileState.data == null) return;
 
                     final rideData = ref.read(currentRideRequestProvider);
                     if (rideData != null) {
@@ -625,7 +643,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     );
   }
 
-  Widget _buildProfileAvatar(AsyncValue driverProfile) {
+  Widget _buildProfileAvatar(ApiState<DriverProfileResponseModel> driverProfileState) {
     return Builder(
       builder: (ctx) => GestureDetector(
         onTap: () => Scaffold.of(ctx).openDrawer(),
@@ -656,9 +674,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    driverProfile.when(
-                      data: (p) => Text(
-                        (p as dynamic)?.name ?? 'Driver',
+                    if (driverProfileState.status == ApiStatus.loading)
+                      const Text('...', style: TextStyle(fontSize: 12, color: AppTheme.darkTextSecondary))
+                    else if (driverProfileState.data != null)
+                      Text(
+                        driverProfileState.data!.name,
                         overflow: TextOverflow.ellipsis,
                         maxLines: 1,
                         style: const TextStyle(
@@ -666,16 +686,18 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
-                      ),
-                      loading: () => const Text('...', style: TextStyle(fontSize: 12, color: AppTheme.darkTextSecondary)),
-                      error: (_, __) => const Text('Driver', style: TextStyle(fontSize: 12, color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700)),
-                    ),
-                    const Row(
+                      )
+                    else
+                      const Text('Driver', style: TextStyle(fontSize: 12, color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700)),
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.star, size: 10, color: AppTheme.earningsAmber),
-                        SizedBox(width: 2),
-                        Text('4.9', style: TextStyle(fontSize: 10, color: AppTheme.earningsAmber, fontWeight: FontWeight.w600)),
+                        const Icon(Icons.star, size: 10, color: AppTheme.earningsAmber),
+                        const SizedBox(width: 2),
+                        Text(
+                          driverProfileState.data?.rating.toString() ?? '4.9',
+                          style: const TextStyle(fontSize: 10, color: AppTheme.earningsAmber, fontWeight: FontWeight.w600),
+                        ),
                       ],
                     ),
                   ],
@@ -927,7 +949,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     );
   }
 
-  Widget _buildDrawer(AsyncValue driverProfile, VehicleType vehicleType) {
+  Widget _buildDrawer(ApiState<DriverProfileResponseModel> driverProfileState, VehicleType vehicleType) {
     return Drawer(
       backgroundColor: AppTheme.darkSurface,
       shape: const RoundedRectangleBorder(
@@ -978,14 +1000,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        driverProfile.when(
-                          data: (p) => Text(
-                            (p as dynamic)?.name ?? 'Driver Name',
+                        if (driverProfileState.status == ApiStatus.loading)
+                          const Text('...', style: TextStyle(color: Colors.white))
+                        else if (driverProfileState.data != null)
+                          Text(
+                            driverProfileState.data!.name,
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                          loading: () => const Text('...', style: TextStyle(color: Colors.white)),
-                          error: (_, __) => const Text('Driver', style: TextStyle(color: Colors.white)),
-                        ),
+                          )
+                        else
+                          const Text('Driver Name', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                         Text(
                           'Gold Member',
                           style: TextStyle(color: AppTheme.earningsAmber, fontSize: 12, fontWeight: FontWeight.bold),

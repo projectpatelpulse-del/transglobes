@@ -14,6 +14,7 @@ import '../../services/location_service.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'items_verification_screen.dart';
 import '../../services/auth_service.dart';
+import '../../features/driver/controllers/driver_providers.dart';
 class ActiveRideScreen extends ConsumerStatefulWidget {
   final BookingModel booking;
 
@@ -110,6 +111,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
     setState(() => _isVerifying = true);
 
     try {
+      await ref.read(bookingControllerProvider.notifier).startTrip(widget.booking.id, otp);
       await ref.read(bookingProvider.notifier).verifyOtp(widget.booking.id, otp);
       if (mounted) {
         if (widget.booking.items != null && widget.booking.items!.isNotEmpty) {

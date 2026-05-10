@@ -2,14 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/app_router.dart';
-import '../../providers/wallet_provider.dart';
+import '../../features/driver/controllers/driver_providers.dart';
+import '../../core/network/api_state.dart';
+import '../../features/driver/models/response/earnings_pagination_model.dart';
+import '../../features/driver/models/response/driver_wallet_response.dart';
 
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final wallet = ref.watch(walletProvider);
+    final walletState = ref.watch(walletControllerProvider);
+    final earningsState = ref.watch(earningsControllerProvider);
+
+    // Initial fetch
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (walletState.status == ApiStatus.initial) {
+        ref.read(walletControllerProvider.notifier).getDriverWallet();
+      }
+      if (earningsState.status == ApiStatus.initial) {
+        ref.read(earningsControllerProvider.notifier).getDriverEarnings();
+      }
+    });
+
+    final wallet = walletState.data;
+    final earnings = earningsState.data;
 
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
@@ -45,13 +62,13 @@ class WalletScreen extends ConsumerWidget {
                           children: [
                             const Text('Available Balance', style: TextStyle(color: Colors.white70, fontSize: 13)),
                             const SizedBox(height: 8),
-                            Text('₹${wallet.balance.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900)),
+                            Text('₹${wallet?.balance.toStringAsFixed(2) ?? '0.00'}', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900)),
                             const SizedBox(height: 20),
                             Row(
                               children: [
-                                _buildMiniStat('Total Earned', '₹${(wallet.totalEarned / 1000).toStringAsFixed(1)}k'),
+                                _buildMiniStat('Total Earned', '₹${((earnings?.totalEarnings ?? 0.0) / 1000).toStringAsFixed(1)}k'),
                                 const SizedBox(width: 24),
-                                _buildMiniStat('Total Paid Out', '₹${(wallet.totalPaidOut / 1000).toStringAsFixed(1)}k'),
+                                _buildMiniStat('Pending Payout', '₹${(wallet?.pendingPayout ?? 0.0).toStringAsFixed(0)}'),
                               ],
                             ),
                           ],
@@ -78,11 +95,11 @@ class WalletScreen extends ConsumerWidget {
                       // Stats row
                       Row(
                         children: [
-                          _buildStatBox('Today', '₹${wallet.todayEarnings.toStringAsFixed(0)}', AppTheme.neonGreen),
+                          _buildStatBox('Total Trips', '${earnings?.records.length ?? 0}', AppTheme.neonGreen),
                           const SizedBox(width: 10),
-                          _buildStatBox('This Week', '₹${wallet.weekEarnings.toStringAsFixed(0)}', AppTheme.cabBlue),
+                          _buildStatBox('Last Sync', wallet?.lastUpdated.split('T').first ?? 'Today', AppTheme.cabBlue),
                           const SizedBox(width: 10),
-                          _buildStatBox('This Month', '₹${wallet.monthEarnings.toStringAsFixed(0)}', AppTheme.busPurple),
+                          _buildStatBox('Currency', wallet?.currency ?? 'INR', AppTheme.busPurple),
                         ],
                       ),
                     ],
@@ -105,12 +122,16 @@ class WalletScreen extends ConsumerWidget {
               ],
             ),
           ),
-          SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (_, i) => _TransactionTile(txn: wallet.transactions[i]),
-              childCount: wallet.transactions.length,
+          if (earningsState.status == ApiStatus.loading)
+            const SliverToBoxAdapter(child: Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))),
+          
+          if (earnings != null)
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (_, i) => _TransactionTile(record: earnings.records[i]),
+                childCount: earnings.records.length,
+              ),
             ),
-          ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 20)),
         ],
       ),
@@ -145,26 +166,14 @@ class WalletScreen extends ConsumerWidget {
 }
 
 class _TransactionTile extends StatelessWidget {
-  final Transaction txn;
-  const _TransactionTile({required this.txn});
+  final EarningsRecordModel record;
+  const _TransactionTile({required this.record});
 
   @override
   Widget build(BuildContext context) {
-    final isCredit = txn.isCredit;
-    final icon = switch(txn.type) {
-      'ride' => Icons.directions_car,
-      'payout' => Icons.account_balance,
-      'bonus' => Icons.emoji_events,
-      'commission' => Icons.percent,
-      _ => Icons.attach_money,
-    };
-    final color = switch(txn.type) {
-      'ride' => AppTheme.neonGreen,
-      'payout' => AppTheme.cabBlue,
-      'bonus' => AppTheme.earningsAmber,
-      'commission' => AppTheme.offlineRed,
-      _ => AppTheme.darkTextSecondary,
-    };
+    final isCredit = record.amount > 0;
+    const icon = Icons.directions_car;
+    const color = AppTheme.neonGreen;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -176,30 +185,23 @@ class _TransactionTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-              child: Icon(icon, color: color, size: 20),
+              child: const Icon(icon, color: color, size: 20),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(txn.description, style: const TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text('Ride Earnings #${record.bookingId.substring(0, 8)}', style: const TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 3),
-                  Text(_formatTime(txn.time), style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
+                  Text(record.date.split('T').first, style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
                 ],
               ),
             ),
-            Text('${isCredit ? '+' : '-'}₹${txn.amount.toStringAsFixed(0)}', style: TextStyle(color: isCredit ? AppTheme.neonGreen : AppTheme.offlineRed, fontWeight: FontWeight.w800, fontSize: 15)),
+            Text('${isCredit ? '+' : ''}₹${record.amount.toStringAsFixed(0)}', style: TextStyle(color: isCredit ? AppTheme.neonGreen : AppTheme.offlineRed, fontWeight: FontWeight.w800, fontSize: 15)),
           ],
         ),
       ),
     );
-  }
-
-  String _formatTime(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 60) return '${d.inMinutes}m ago';
-    if (d.inHours < 24) return '${d.inHours}h ago';
-    return '${d.inDays}d ago';
   }
 }

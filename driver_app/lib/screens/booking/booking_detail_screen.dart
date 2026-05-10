@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 
 import 'package:driver_app/models/booking_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:driver_app/screens/chat/chat_screen.dart';
 import 'package:driver_app/services/driver_service.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../providers/booking_provider.dart';
+import '../../features/driver/controllers/driver_providers.dart';
 import '../../widgets/delay_reason_sheet.dart';
 import '../navigation/navigation_screen.dart';
 import 'active_ride_screen.dart';
@@ -451,7 +452,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
             onPressed: () {
               // Logic to advance status
               if (booking.status == 'pending') {
-                ref.read(bookingProvider.notifier).acceptBooking(booking.id);
+                ref.read(bookingControllerProvider.notifier).acceptBooking(booking.id);
+                ref.read(bookingProvider.notifier).acceptBooking(booking.id); // Sync legacy provider for now
                 // Detail screen will update automatically via provider
                 return;
               }
@@ -601,8 +603,14 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
             child: const Text('CANCEL', style: TextStyle(color: AppTheme.darkTextSecondary)),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final fare = double.tryParse(controller.text) ?? booking.fare;
+              // Call API #12
+              await ref.read(bookingControllerProvider.notifier).completeTrip(
+                booking.id, 
+                5.4, // Placeholder distance - should come from real tracking
+                20   // Placeholder duration
+              );
               ref.read(bookingProvider.notifier).completeTrip(booking.id, fare);
               Navigator.pop(context); // Close dialog
               Navigator.pop(context); // Back to Home

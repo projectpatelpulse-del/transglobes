@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +42,9 @@ class AuthService {
   static const String _webSessionPhoneKey = 'web_auth_phone';
   static const String _webSessionNameKey = 'web_auth_name';
   static const String _webSessionEmailKey = 'web_auth_email';
+  static const String _restTokenKey = 'rest_jwt_token';
+  static const String _restUserKey = 'rest_user_data';
+
 
   // Only initialize FirebaseAuth when NOT in demo mode
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -141,11 +146,39 @@ class AuthService {
     return kDebugMode ? 'dev-token-bypass' : null;
   }
 
+  Future<String?> getRestToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_restTokenKey);
+  }
+
+  Future<void> saveRestAuth(String token, Map<String, dynamic> userData) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_restTokenKey, token);
+    await prefs.setString(_restUserKey, jsonEncode(userData));
+    // Also sync with web session if needed
+    if (kIsWeb) {
+       await syncWebSessionUser(
+        displayName: userData['name'],
+        email: userData['email'],
+      );
+    }
+  }
+
+  Future<void> clearRestAuth() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_restTokenKey);
+    await prefs.remove(_restUserKey);
+  }
+
   Future<Map<String, String>> buildAuthHeaders({
     bool includeContentType = true,
     Map<String, String>? extraHeaders,
   }) async {
-    final token = await getIdToken();
+    final restToken = await getRestToken();
+    final firebaseToken = await getIdToken();
+    
+    final token = restToken ?? firebaseToken;
+
     final headers = <String, String>{
       if (includeContentType) 'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
@@ -162,6 +195,7 @@ class AuthService {
 
     return headers;
   }
+
 
   Future<void> _ensureWebSessionLoaded() {
     if (_webSessionLoaded) {
@@ -337,13 +371,19 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    await clearRestAuth();
     if (kIsWeb) {
       await _clearWebSession();
     }
     if (!kDemoMode) {
-      await auth.signOut();
+      try {
+        await auth.signOut();
+      } catch (e) {
+        debugPrint('[AUTH] Firebase signOut error: $e');
+      }
     }
   }
+
 
   Future<void> resetPassword(String email) async {
     await auth.sendPasswordResetEmail(email: email);

@@ -17,9 +17,13 @@ class ApiService {
 
   Future<Map<String, String>> _getHeaders() async {
     final token = await _authService.getIdToken();
+    final dynamic user = _authService.currentUser;
+    final String? uid = (user != null) ? (user.uid) : null;
+
     return {
       'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
+      if (token == 'dev-token-bypass' && uid != null) 'x-dev-uid': uid,
     };
   }
 

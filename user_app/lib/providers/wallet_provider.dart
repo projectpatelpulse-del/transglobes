@@ -1,87 +1,72 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/wallet_model.dart';
-import 'package:intl/intl.dart';
+import '../services/rest_api_repository.dart';
+
 
 class UserWalletNotifier extends Notifier<UserWalletState> {
+  RestApiRepository get _repo => ref.read(restApiRepositoryProvider);
+
   @override
   UserWalletState build() {
-    // Initial demo data
-    return UserWalletState(
-      balance: 200.00,
-      transactions: [
-        WalletTransaction(
-          id: '1',
-          title: 'Wallet Top-up',
-          amount: 500.0,
-          date: 'Feb 5, 2026',
-          type: 'credit',
-          timestamp: DateTime(2026, 2, 5),
-        ),
-        WalletTransaction(
-          id: '2',
-          title: 'Ride Payment',
-          amount: 180.0,
-          date: 'Feb 4, 2026',
-          type: 'debit',
-          timestamp: DateTime(2026, 2, 4),
-        ),
-        WalletTransaction(
-          id: '3',
-          title: 'Cashback',
-          amount: 25.0,
-          date: 'Feb 3, 2026',
-          type: 'credit',
-          timestamp: DateTime(2026, 2, 3),
-        ),
-        WalletTransaction(
-          id: '4',
-          title: 'Ride Payment',
-          amount: 245.0,
-          date: 'Feb 2, 2026',
-          type: 'debit',
-          timestamp: DateTime(2026, 2, 2),
-        ),
-      ],
+    // Start with empty state and fetch data
+    Future.microtask(() => refresh());
+    return const UserWalletState(
+      balance: 0.0,
+      transactions: [],
+      isLoading: true,
     );
   }
 
-  void addMoney(double amount) {
-    final now = DateTime.now();
-    final newTransaction = WalletTransaction(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: 'Wallet Top-up',
-      amount: amount,
-      date: DateFormat('MMM d, yyyy').format(now),
-      type: 'credit',
-      timestamp: now,
-    );
+  Future<void> refresh() async {
+    state = state.copyWith(isLoading: true);
+    try {
+      final balanceRes = await _repo.getWalletBalance();
+      final historyRes = await _repo.getWalletHistory();
 
-    state = state.copyWith(
-      balance: state.balance + amount,
-      transactions: [newTransaction, ...state.transactions],
-    );
+      if (balanceRes.success && balanceRes.data != null) {
+        state = balanceRes.data!.copyWith(
+          isLoading: false,
+          transactions: historyRes.success ? (historyRes.data ?? []) : [],
+        );
+      } else {
+        state = state.copyWith(isLoading: false);
+      }
+    } catch (e) {
+      state = state.copyWith(isLoading: false);
+    }
   }
 
-  void withdraw(double amount) {
-    if (amount > state.balance) return;
+  Future<bool> addMoney(double amount) async {
+    state = state.copyWith(isLoading: true);
+    try {
+      final res = await _repo.topupWallet(amount, 'card'); // Defaulting to card
+      if (res.success) {
+        await refresh();
+        return true;
+      }
+    } catch (e) {
+      // Handle error
+    }
+    state = state.copyWith(isLoading: false);
+    return false;
+  }
 
-    final now = DateTime.now();
-    final newTransaction = WalletTransaction(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: 'Bank Withdrawal',
-      amount: amount,
-      date: DateFormat('MMM d, yyyy').format(now),
-      type: 'debit',
-      timestamp: now,
-    );
-
+  Future<bool> withdraw(double amount) async {
+    // Mocking withdrawal since it's not in the provided API spec
+    if (amount > state.balance) return false;
+    
+    state = state.copyWith(isLoading: true);
+    await Future.delayed(const Duration(seconds: 1)); // Simulate API call
+    
     state = state.copyWith(
       balance: state.balance - amount,
-      transactions: [newTransaction, ...state.transactions],
+      isLoading: false,
     );
+    return true;
   }
 }
 
 final userWalletProvider = NotifierProvider<UserWalletNotifier, UserWalletState>(
   UserWalletNotifier.new,
 );
+

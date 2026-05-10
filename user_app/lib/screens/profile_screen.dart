@@ -4,6 +4,8 @@ import '../core/theme.dart';
 import '../services/auth_service.dart';
 import '../services/api_service.dart';
 import '../providers/user_provider.dart';
+import '../services/rest_api_repository.dart';
+
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -67,38 +69,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final apiService = ref.read(apiServiceProvider);
       final authService = ref.read(authServiceProvider);
-      await authService.waitForSession();
+      final restRepo = ref.read(restApiRepositoryProvider);
       final phoneNumber = _phoneController.text.trim();
-      final lookupPhone = (_originalPhone ?? phoneNumber).trim();
-      final userId = authService.currentUser?.uid;
+      
+      final response = await restRepo.updateProfile(
+        name: _nameController.text.trim(),
+        phone: phoneNumber,
+      );
 
-      if (lookupPhone.isEmpty && (userId == null || userId.isEmpty)) {
-        throw Exception('No user identifier available to update profile');
-      }
-
-      final body = {
-        'name': _nameController.text.trim(),
-        if (userId != null && userId.isNotEmpty) 'uid': userId,
-      };
-      if (phoneNumber.isNotEmpty) {
-        body['mobileNumber'] = phoneNumber;
-      }
-      if (lookupPhone.isNotEmpty) {
-        body['currentMobileNumber'] = lookupPhone;
-      }
-
-      if (lookupPhone.isNotEmpty) {
-        final encodedPhone = Uri.encodeComponent(lookupPhone);
-        await apiService.put('/api/user/profile/$encodedPhone', body);
-      } else {
-        await apiService.put('/api/user/profile', body);
+      if (!response.success) {
+        throw Exception(response.message ?? 'Failed to update profile');
       }
 
       if (authService.currentUser is MockUser) {
         await authService.syncWebSessionUser(phoneNumber: phoneNumber, displayName: _nameController.text.trim());
       }
+
 
       if (mounted) {
         // Refresh the user profile provider so header updates

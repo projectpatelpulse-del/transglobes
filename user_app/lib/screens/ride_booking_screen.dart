@@ -13,6 +13,9 @@ import '../services/auth_service.dart';
 import '../services/socket_service.dart';
 import '../providers/user_provider.dart';
 import 'searching_ride_screen.dart';
+import '../services/rest_api_repository.dart';
+import '../models/booking_model.dart';
+
 
 class RideBookingScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> pickup;
@@ -232,70 +235,61 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
     _socketSubscription = ref.read(socketServiceProvider).rideAcceptedStream.listen(_handleRideAccepted);
 
     try {
-      final apiService = ref.read(apiServiceProvider);
-      final authService = ref.read(authServiceProvider);
-      await authService.waitForSession();
-      final mobileNumber = authService.currentUser?.phoneNumber?.toString();
+      final repo = ref.read(restApiRepositoryProvider);
       
-      final response = await apiService.post('/api/ride/ride-request', {
-        if (mobileNumber != null && mobileNumber.trim().isNotEmpty)
-          'mobileNumber': mobileNumber.trim(),
-        'locations': {
-          'pickup': {
-            'title': widget.pickup['name'] ?? 'Pickup',
-            'address': widget.pickup['address'] ?? widget.pickup['name'],
-            'latitude': widget.pickup['lat'],
-            'longitude': widget.pickup['lng'],
-          },
-          'dropoff': {
-            'title': widget.dropoff['name'] ?? 'Dropoff',
-            'address': widget.dropoff['address'] ?? widget.dropoff['name'],
-            'latitude': widget.dropoff['lat'],
-            'longitude': widget.dropoff['lng'],
-          }
+      final response = await repo.createBooking({
+        'type': 'ride',
+        'pickupLocation': {
+          'title': widget.pickup['name'] ?? 'Pickup',
+          'address': widget.pickup['address'] ?? widget.pickup['name'],
+          'latitude': widget.pickup['lat'],
+          'longitude': widget.pickup['lng'],
         },
-        'rideMode': _selectedVehicle,
-        'paymentMode': _paymentMode,
-        'distance': '${_routeDistance.toStringAsFixed(1)} km',
+        'dropLocation': {
+          'title': widget.dropoff['name'] ?? 'Dropoff',
+          'address': widget.dropoff['address'] ?? widget.dropoff['name'],
+          'latitude': widget.dropoff['lat'],
+          'longitude': widget.dropoff['lng'],
+        },
+        'vehicleType': _selectedVehicle,
+        'paymentMethod': _paymentMode,
+        'distance': _routeDistance,
         'fare': num.tryParse(_selectedVehicleData['price'].toString()) ?? 0,
       });
 
       if (mounted) {
-        if (response != null && response['success'] == true) {
+        if (response.success && response.data != null) {
+          final booking = response.data!;
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Notification: Data saved successfully in MongoDB!'),
+              content: Text('Ride requested successfully!'),
               backgroundColor: Colors.green,
             ),
           );
           setState(() {
-            _currentRideId = response['data']['_id'];
-            _currentOtp = response['data']['otp']?.toString();
+            _currentRideId = booking.bookingId;
             _isSearching = false;
           });
 
-          if (mounted) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => SearchingRideScreen(
-                  pickup: widget.pickup,
-                  dropoff: widget.dropoff,
-                  distance: '${_routeDistance.toStringAsFixed(1)} km',
-                  rideMode: _selectedVehicleData['name'],
-                  price: "₹${_selectedVehicleData['price']}",
-                  otp: _currentOtp,
-                  rideId: _currentRideId!,
-                  vehicle: _selectedVehicleData,
-                ),
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => SearchingRideScreen(
+                pickup: widget.pickup,
+                dropoff: widget.dropoff,
+                distance: '${_routeDistance.toStringAsFixed(1)} km',
+                rideMode: _selectedVehicleData['name'],
+                price: "₹${_selectedVehicleData['price']}",
+                otp: null, // New API might not return OTP immediately
+                rideId: _currentRideId!,
+                vehicle: _selectedVehicleData,
               ),
-            );
-          }
-
+            ),
+          );
         } else {
           setState(() => _isSearching = false);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to request ride. Please try again.')),
+            SnackBar(content: Text(response.message ?? 'Failed to request ride.')),
           );
         }
       }
@@ -308,6 +302,7 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
       }
     }
   }
+
 
   void _handleRideAccepted(dynamic data) {
     print("User App Received Acceptance: $data");

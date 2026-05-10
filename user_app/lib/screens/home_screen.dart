@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../providers/api_state_providers.dart';
 import '../services/auth_service.dart';
 import '../providers/user_provider.dart';
 import 'location_search_screen.dart';
@@ -15,7 +16,11 @@ import 'support_screen.dart';
 import 'about_screen.dart';
 import 'logistics_booking_screen.dart';
 import 'bus_booking_screen.dart';
+import 'bus_booking_screen.dart';
 import 'my_logistics_bookings_screen.dart';
+import 'notifications_screen.dart';
+import '../services/rest_api_repository.dart';
+
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../core/config.dart';
@@ -267,8 +272,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   );
                 }),
                 const Divider(),
-                _drawerMenuItem(Icons.logout, "Logout", () {
-                  AuthService().signOut();
+                _drawerMenuItem(Icons.logout, "Logout", () async {
+                  final authService = ref.read(authServiceProvider);
+                  final authCtrl = ref.read(authControllerProvider.notifier);
+                  // We could get real device ID here, using generic for now
+                  await authCtrl.logout('user-device-id', authService: authService);
                 }, isDestructive: true),
               ],
             ),
@@ -345,26 +353,14 @@ class _HomeTabState extends ConsumerState<HomeTab> {
 
   Future<void> _fetchRecentBookings() async {
     try {
-      final auth = ref.read(authServiceProvider);
-      await auth.waitForSession();
-      final userId = auth.currentUser?.uid;
-      if (userId == null) return;
-
+      final repo = ref.read(restApiRepositoryProvider);
       if (mounted) setState(() => _isLoadingBookings = true);
       
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/logistics-bookings/user/$userId');
-      final headers = await auth.buildAuthHeaders(includeContentType: false);
-      final response = await http.get(
-        url,
-        headers: headers,
-      );
+      final response = await repo.getBookingHistory(limit: 3);
 
-      if (response.statusCode == 200 && mounted) {
-        final data = json.decode(response.body);
+      if (response.success && mounted) {
         setState(() {
-          // Just get the 3 most recent
-          final List all = data['data'] ?? [];
-          _recentBookings = all.take(3).toList();
+          _recentBookings = response.data ?? [];
         });
       }
     } catch (e) {
@@ -373,6 +369,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
       if (mounted) setState(() => _isLoadingBookings = false);
     }
   }
+
 
   @override
   void dispose() {
@@ -497,6 +494,24 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                             ],
                           ),
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Notification Button
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const NotificationsScreen()),
+                      ),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.grey[200]!),
+                        ),
+                        child: const Icon(Icons.notifications_none_rounded, color: Colors.black87),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -2044,7 +2059,11 @@ class AccountTab extends ConsumerWidget {
                   context,
                   Icons.logout,
                   "Logout",
-                  () => AuthService().signOut(),
+                  () async {
+                    final authService = ref.read(authServiceProvider);
+                    final authCtrl = ref.read(authControllerProvider.notifier);
+                    await authCtrl.logout('user-device-id', authService: authService);
+                  },
                   isDestructive: true,
                 ),
               ]),

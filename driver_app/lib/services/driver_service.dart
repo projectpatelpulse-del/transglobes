@@ -11,11 +11,14 @@ import 'auth_service.dart';
 import 'database_service.dart';
 import 'socket_service.dart';
 
+import 'rest_api_repository.dart';
+
 final driverServiceProvider = Provider<DriverService>((ref) {
   final apiService = ref.watch(apiServiceProvider);
   final authService = ref.watch(authServiceProvider);
   final socketService = ref.watch(socketServiceProvider);
-  return DriverService(apiService, authService, socketService, ref);
+  final repo = ref.watch(restApiRepositoryProvider);
+  return DriverService(apiService, authService, socketService, repo, ref);
 });
 
 final driverProfileProvider = FutureProvider<DriverModel?>((ref) async {
@@ -62,16 +65,16 @@ DriverModel _fallbackDriverProfile(dynamic currentUser) {
     documents: const [],
   );
 }
-
 class DriverService {
   final ApiService _api;
   final AuthService _auth;
   final SocketService _socket;
+  final RestApiRepository _repo;
   final Ref _ref;
   late final DatabaseReference _locationRef;
   StreamSubscription<Position>? _positionSub;
 
-  DriverService(this._api, this._auth, this._socket, this._ref) {
+  DriverService(this._api, this._auth, this._socket, this._repo, this._ref) {
     _locationRef = FirebaseDatabase.instance.ref("drivers");
   }
 
@@ -85,11 +88,11 @@ class DriverService {
 
     if (online) {
       await _locationRef.child(driverId).update({'status': 'online'});
-      await _api.put('/api/driver/status', {'status': 'active', 'isOnline': true});
+      await _repo.updateStatus(isOnline: true, status: 'active');
       _startLocationStream(driverId);
     } else {
       await _locationRef.child(driverId).update({'status': 'offline'});
-      await _api.put('/api/driver/status', {'status': 'offline', 'isOnline': false});
+      await _repo.updateStatus(isOnline: false, status: 'offline');
       _stopLocationStream();
     }
   }
@@ -136,35 +139,16 @@ class DriverService {
 
   // --- Ride Status Management ---
   Future<void> updateRideStatus(String rideId, String status) async {
-    await _api.putWithFallback(
-      _ridesPath('/$rideId/status'),
-      _legacyRidePath('/rides/$rideId/status'),
-      {
-      'status': status,
-      'driverId': _auth.currentUser?.uid,
-      },
-    );
+    await _repo.updateBookingStatus(rideId, status);
   }
 
   Future<void> acceptRide(String rideId, {double? fare}) async {
-    final driverId = _auth.currentUser?.uid;
-    await _api.putWithFallback(
-      _ridesPath('/$rideId/assign'),
-      _legacyRidePath('/rides/$rideId/assign'),
-      {
-      'driverId': driverId,
-      if (fare != null) 'fare': fare,
-      },
-    );
+    await _repo.acceptBooking(rideId);
   }
 
   Future<void> rejectRide(String rideId) async {
-    final driverId = _auth.currentUser?.uid;
-    await _api.putWithFallback(
-      _ridesPath('/$rideId/reject'),
-      _legacyRidePath('/rides/$rideId/reject'),
-      {'driverId': driverId},
-    );
+    // For now, update status to rejected or similar
+    await _repo.updateBookingStatus(rideId, 'rejected');
   }
 
   // --- New Logistics Booking APIs ---
@@ -197,21 +181,13 @@ class DriverService {
   }
 
   Future<void> completeRide(String rideId, double actualFare) async {
-    await _api.putWithFallback(
-      _ridesPath('/$rideId/complete'),
-      _legacyRidePath('/rides/$rideId/complete'),
-      {
-      'status': 'completed',
-      'actualFare': actualFare,
-      'driverId': _auth.currentUser?.uid,
-      },
-    );
+    await _repo.completeBooking(rideId, actualFare);
   }
 
   // --- Statistics ---
   Future<Map<String, dynamic>> getDriverStats() async {
-    final res = await _api.get('/api/driver/stats');
-    return res.data;
+    final res = await _repo.getEarnings();
+    return res.data ?? {};
   }
 
   // --- Fetch Bookings ---

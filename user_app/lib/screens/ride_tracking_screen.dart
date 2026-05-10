@@ -14,7 +14,9 @@ import '../widgets/leaflet_map.dart';
 import '../services/location_service.dart';
 import '../services/ride_service.dart';
 import '../services/api_service.dart';
+import '../services/rest_api_repository.dart';
 import '../models/ride_model.dart';
+import '../models/booking_model.dart';
 
 class RideTrackingScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> pickup;
@@ -221,10 +223,11 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
 
   Future<void> _fetchRideDetails() async {
     try {
-      final ride = await ref.read(rideServiceProvider).getRideById(widget.rideId);
-      if (ride != null && mounted) {
+      final repo = ref.read(restApiRepositoryProvider);
+      final response = await repo.getBookingDetails(widget.rideId);
+      if (response.success && response.data != null && mounted) {
         setState(() {
-          _segments = ride.segments;
+          _segments = response.data!.segments;
         });
       }
     } catch (e) {
@@ -442,22 +445,32 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
 
   Future<void> _cancelRide() async {
     try {
-      await ref.read(rideServiceProvider).cancelRide(widget.rideId);
+      final repo = ref.read(restApiRepositoryProvider);
+      final response = await repo.cancelBooking(
+        bookingId: widget.rideId, 
+        reason: 'User cancelled via app',
+      );
+      
       if (mounted) {
-        setState(() {
-          _rawStatus = 'cancelled';
-          _rideStatus = _mapStatusLabel(_rawStatus);
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ride cancelled successfully.')),
-        );
-        // Optionally navigate back or to a different screen
-        Navigator.pop(context); // Pop the tracking screen
+        if (response.success) {
+          setState(() {
+            _rawStatus = 'cancelled';
+            _rideStatus = _mapStatusLabel(_rawStatus);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Ride cancelled successfully.')),
+          );
+          Navigator.pop(context); // Pop the tracking screen
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to cancel ride: ${response.message}')),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to cancel ride: $e')),
+          SnackBar(content: Text('Error cancelling ride: $e')),
         );
       }
     }

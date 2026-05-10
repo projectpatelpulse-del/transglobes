@@ -108,23 +108,23 @@ const syncDriverData = async (req, res) => {
             driver.mobileNumber = mobileNumber;
         }
         if (aadharCardNumber) {
-            if (!/^[0-9]{12}$/.test(aadharCardNumber)) {
-                return res.status(400).json({ message: 'Enter valid 12-digit Aadhar number' });
+            if (aadharCardNumber.length < 12) {
+                return res.status(400).json({ message: 'Enter at least 12 digits for Aadhar' });
             }
             driver.aadharCardNumber = aadharCardNumber;
         }
         if (drivingLicenseNumber) {
             // Normalizing DL (removing spaces/hyphens if any, though frontend should handle this)
             const cleanDL = drivingLicenseNumber.replace(/[\s-]/g, '').toUpperCase();
-            if (!/^[A-Z]{2}[0-9]{2}[0-9]{4}[0-9]{7}$/.test(cleanDL)) {
-                return res.status(400).json({ message: 'Enter valid Driving License number (e.g., MH-12-20110012345)' });
+            if (cleanDL.length < 10) {
+                return res.status(400).json({ message: 'Enter a valid DL number (at least 10 chars)' });
             }
             driver.drivingLicenseNumber = cleanDL;
         }
         if (panCardNumber) {
             const cleanPAN = panCardNumber.toUpperCase();
-            if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanPAN)) {
-                return res.status(400).json({ message: 'Enter valid PAN number (ABCDE1234F)' });
+            if (cleanPAN.length < 10) {
+                return res.status(400).json({ message: 'Enter a valid 10-character PAN' });
             }
             driver.panCardNumber = cleanPAN;
         }
@@ -218,14 +218,10 @@ const getDriverStatus = async (req, res) => {
             driver.vehicleModel
         );
 
-        // EXTRA CHECK for users like Gaurav: if they have ANY identifying info, mark as registered
-        // so they don't get forced back to registration flow.
-        const isPartiallyOnboarded = !!(driver.name && driver.email && (driver.mobileNumber || driver.uid));
-
         res.status(200).json({
             isRegistered: true,
             status: driver.status,
-            hasDocs: hasDocs || isPartiallyOnboarded,
+            hasDocs: hasDocs,
             driver
         });
     } catch (error) {
@@ -283,42 +279,6 @@ const uploadDocuments = async (req, res) => {
     try {
         const uid = req.user.uid;
         
-        // Nuclear Bypass for local development timeouts
-        const isLocal = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
-        if (isLocal) {
-            console.log(`[DEV-BYPASS] Bypassing ImageKit for UID: ${uid}`);
-            const mockUrl = "https://placeholder_image_for_dev_testing.com/image.jpg";
-            
-            // Mark documents as "uploaded" in DB
-            await Driver.findOneAndUpdate(
-                { uid },
-                {
-                    $set: {
-                        photo: mockUrl,
-                        aadharCard: mockUrl,
-                        drivingLicense: mockUrl,
-                        signature: mockUrl,
-                        panCardImage: mockUrl,
-                        rcBook: mockUrl,
-                        insurance: mockUrl
-                    }
-                }
-            );
-
-            return res.status(200).json({
-                message: 'Documents uploaded successfully (Dev Bypass)',
-                urls: {
-                    photo: mockUrl,
-                    aadharCard: mockUrl,
-                    drivingLicense: mockUrl,
-                    signature: mockUrl,
-                    panCard: mockUrl,
-                    rcBook: mockUrl,
-                    insurance: mockUrl
-                }
-            });
-        }
-
         const driver = await Driver.findOne({
             $or: [
                 { uid: uid },
@@ -353,14 +313,22 @@ const uploadDocuments = async (req, res) => {
             ]);
         };
 
+
+        //  photo: { field: 'photo', folder: '/TRANSGLOBE/photos', prefix: 'photo' },
+        //     aadharCard: { field: 'aadharCard', folder: '/TRANSGLOBE/aadhar', prefix: 'aadhar' },
+        //     drivingLicense: { field: 'drivingLicense', folder: '/TRANSGLOBE/licenses', prefix: 'license' },
+        //     signature: { field: 'signature', folder: '/TRANSGLOBE/signatures', prefix: 'sig' },
+        //     panCard: { field: 'panCardImage', folder: '/TRANSGLOBE/pan', prefix: 'pan' },
+        //     rcBook: { field: 'rcBook', folder: '/TRANSGLOBE/rc', prefix: 'rc' },
+        //     insurance: { field: 'insurance', folder: '/TRANSGLOBE/insurance', prefix: 'ins' }
         const fieldConfig = {
-            photo: { field: 'photo', folder: '/TRANSGLOBE/photos', prefix: 'photo' },
-            aadharCard: { field: 'aadharCard', folder: '/TRANSGLOBE/aadhar', prefix: 'aadhar' },
-            drivingLicense: { field: 'drivingLicense', folder: '/TRANSGLOBE/licenses', prefix: 'license' },
-            signature: { field: 'signature', folder: '/TRANSGLOBE/signatures', prefix: 'sig' },
-            panCard: { field: 'panCardImage', folder: '/TRANSGLOBE/pan', prefix: 'pan' },
-            rcBook: { field: 'rcBook', folder: '/TRANSGLOBE/rc', prefix: 'rc' },
-            insurance: { field: 'insurance', folder: '/TRANSGLOBE/insurance', prefix: 'ins' }
+            photo: { field: 'photo', folder: 'transglob/driverapp', prefix: 'photo' },
+            aadharCard: { field: 'aadharCard', folder: 'transglob/driverapp', prefix: 'aadhar' },
+            drivingLicense: { field: 'drivingLicense', folder: 'transglob/driverapp', prefix: 'license' },
+            signature: { field: 'signature', folder: 'transglob/driverapp', prefix: 'sig' },
+            panCard: { field: 'panCardImage', folder: 'transglob/driverapp', prefix: 'pan' },
+            rcBook: { field: 'rcBook', folder: 'transglob/driverapp', prefix: 'rc' },
+            insurance: { field: 'insurance', folder: 'transglob/driverapp', prefix: 'ins' }
         };
 
         const uploadPromises = Object.entries(fieldConfig).map(async ([formKey, config]) => {

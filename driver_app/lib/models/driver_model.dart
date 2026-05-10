@@ -30,6 +30,7 @@ class DriverModel {
   final String? vehicleModel;
   final String? vehicleYear;
   final String? vehicleNumberPlate;
+  final bool isApproved;
 
   DriverModel({
     required this.id,
@@ -63,6 +64,7 @@ class DriverModel {
     this.vehicleModel,
     this.vehicleYear,
     this.vehicleNumberPlate,
+    this.isApproved = false,
   });
 
   factory DriverModel.fromJson(Map<String, dynamic> json) {
@@ -96,10 +98,10 @@ class DriverModel {
       dob: json['dob']?.toString(),
       aadhaarUrl: json['aadharCard'] ?? json['adharcard'] ?? json['aadhaarUrl'],
       licenseUrl: json['drivingLicense'] ?? json['drivinglicence'] ?? json['licenseUrl'],
-      panUrl: json['pancard'] ?? json['panUrl'],
-      rcUrl: json['rcbook'] ?? json['rcUrl'],
+      panUrl: json['panCardImage'] ?? json['panUrl'] ?? json['pancard'] ?? '',
+      rcUrl: json['rcBook'] ?? json['rcUrl'] ?? json['rcbook'] ?? '',
+      insuranceUrl: json['insurance'] ?? json['insuranceUrl'] ?? '',
       signatureUrl: json['signature'] ?? json['signatureUrl'],
-      insuranceUrl: json['insuranceUrl'],
       aadharCardNumber: json['aadharCardNumber'],
       drivingLicenseNumber: json['drivingLicenseNumber'],
       panCardNumber: json['panCardNumber'],
@@ -110,7 +112,8 @@ class DriverModel {
       drivingLicenseVerified: json['drivingLicenseVerified'] ?? false,
       vehicleModel: json['vehicleModel'],
       vehicleYear: json['vehicleYear'],
-      vehicleNumberPlate: json['vehicleNumberPlate'],
+      vehicleNumberPlate: json['vehicleNumberPlate'] ?? json['vehicleNumber'] ?? '',
+      isApproved: json['isApproved'] ?? false,
     );
   }
 
@@ -139,14 +142,14 @@ class DriverModel {
       'adharcard': aadhaarUrl,
       'aadhaarUrl': aadhaarUrl,
       'drivingLicense': licenseUrl,
-      'drivinglicence': licenseUrl,
       'licenseUrl': licenseUrl,
-      'pancard': panUrl,
+      'panCardImage': panUrl,
       'panUrl': panUrl,
-      'rcbook': rcUrl,
+      'rcBook': rcUrl,
       'rcUrl': rcUrl,
       'signature': signatureUrl,
       'signatureUrl': signatureUrl,
+      'insurance': insuranceUrl,
       'insuranceUrl': insuranceUrl,
       'aadharCardNumber': aadharCardNumber,
       'drivingLicenseNumber': drivingLicenseNumber,
@@ -159,6 +162,7 @@ class DriverModel {
       'vehicleModel': vehicleModel,
       'vehicleYear': vehicleYear,
       'vehicleNumberPlate': vehicleNumberPlate,
+      'isApproved': isApproved,
     };
   }
 

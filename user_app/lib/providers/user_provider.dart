@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 
 import '../models/user_model.dart';
+import '../services/rest_api_repository.dart';
 
 /// Notifier to manage the User Profile reactively.
 class UserProfileNotifier extends AsyncNotifier<UserModel?> {
@@ -15,48 +17,27 @@ class UserProfileNotifier extends AsyncNotifier<UserModel?> {
   /// Fetches the profile from the backend API.
   Future<UserModel?> _fetchProfile() async {
     try {
-      final authService = ref.read(authServiceProvider);
-      final user = authService.currentUser;
-      final userId = user?.uid;
-      final phoneNumber = user?.phoneNumber ?? '';
+      final restRepo = ref.read(restApiRepositoryProvider);
+      final response = await restRepo.getProfile();
 
-      if (phoneNumber.isNotEmpty) {
-        final apiService = ref.read(apiServiceProvider);
-        final encodedPhone = Uri.encodeComponent(phoneNumber);
-        final response = await apiService.getWithFallback(
-          '/api/auth/profile?mobileNumber=$encodedPhone',
-          '/api/user/profile/$encodedPhone',
+      if (response.success && response.data != null) {
+        final userData = response.data!;
+        return UserModel(
+          id: userData['id']?.toString() ?? userData['_id']?.toString() ?? '',
+          firebaseId: userData['firebaseId']?.toString() ?? userData['uid']?.toString() ?? '',
+          name: userData['name']?.toString() ?? '',
+          email: userData['email']?.toString() ?? '',
+          phoneNumber: userData['phone']?.toString() ?? '',
+          profilePic: userData['profilePic']?.toString(),
         );
-
-        if (response != null && response['user'] != null) {
-          final userData = Map<String, dynamic>.from(response['user']);
-          // Ensure firebaseId is set from current user if missing
-          if (userData['firebaseId'] == null && userId != null) {
-            userData['firebaseId'] = userId;
-          }
-          return UserModel.fromJson(userData);
-        }
-      }
-
-      if (userId != null) {
-        final apiService = ref.read(apiServiceProvider);
-        final response = await apiService.getWithFallback(
-          '/api/auth/profile?uid=${Uri.encodeQueryComponent(userId)}',
-          '/api/user/profile?uid=${Uri.encodeQueryComponent(userId)}',
-        );
-
-        if (response != null && response['user'] != null) {
-          final userData = Map<String, dynamic>.from(response['user']);
-          if (userData['firebaseId'] == null) {
-            userData['firebaseId'] = userId;
-          }
-          return UserModel.fromJson(userData);
-        }
       }
       
+      // Fallback to local session if API fails but user is logged in
+      final authService = ref.read(authServiceProvider);
+      final user = authService.currentUser;
       if (user != null) {
         return UserModel(
-          id: '', 
+          id: user.uid, 
           firebaseId: user.uid,
           email: user.email ?? '',
           name: user.displayName,
@@ -65,6 +46,7 @@ class UserProfileNotifier extends AsyncNotifier<UserModel?> {
       }
       return null;
     } catch (e) {
+      debugPrint('Failed to fetch profile via REST: $e');
       return null;
     }
   }

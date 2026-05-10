@@ -26,6 +26,9 @@ class DriverProfileResponseModel extends Equatable {
   final bool onboardingComplete;
   final bool isEmailVerified;
   final bool isApproved;
+  final String rcUrl;
+  final String insuranceUrl;
+  final String status;
 
   const DriverProfileResponseModel({
     required this.id,
@@ -53,6 +56,9 @@ class DriverProfileResponseModel extends Equatable {
     required this.onboardingComplete,
     required this.isEmailVerified,
     required this.isApproved,
+    this.rcUrl = '',
+    this.insuranceUrl = '',
+    this.status = 'pending',
   });
 
   factory DriverProfileResponseModel.fromJson(Map<String, dynamic> json) {
@@ -82,6 +88,40 @@ class DriverProfileResponseModel extends Equatable {
       onboardingComplete: json['onboardingComplete'] ?? json['isApproved'] ?? false,
       isEmailVerified: json['isEmailVerified'] ?? false,
       isApproved: json['isApproved'] ?? false,
+      rcUrl: json['rcBook'] ?? json['rcbook'] ?? json['rcUrl'] ?? '',
+      insuranceUrl: json['insurance'] ?? json['insuranceUrl'] ?? '',
+      status: json['status'] ?? 'pending',
+    );
+  }
+
+  factory DriverProfileResponseModel.fromModel(dynamic model) {
+    // Assuming model is a DriverModel or Map
+    return DriverProfileResponseModel(
+      id: model.id ?? '',
+      name: model.name ?? '',
+      email: model.email ?? '',
+      phoneNumber: model.phoneNumber ?? '',
+      drivingLicenseNumber: model.drivingLicenseNumber ?? '',
+      licenseUrl: model.licenseUrl ?? '',
+      drivingLicenseVerified: model.drivingLicenseVerified ?? false,
+      aadharCardNumber: model.aadharCardNumber ?? '',
+      aadhaarUrl: model.aadhaarUrl ?? '',
+      aadharVerified: model.aadharVerified ?? false,
+      panCardNumber: model.panCardNumber ?? '',
+      panUrl: model.panUrl ?? '',
+      panVerified: model.panVerified ?? false,
+      signatureUrl: model.signatureUrl ?? '',
+      profilePic: model.profilePic ?? '',
+      vehicleType: '',
+      vehicleNumber: model.vehicleId ?? '',
+      vehicleNumberPlate: model.vehicleNumberPlate ?? '',
+      vehicleModel: model.vehicleModel ?? '',
+      vehicleYear: model.vehicleYear ?? '',
+      rating: (model.rating ?? 0.0).toDouble(),
+      totalRides: model.totalRides ?? 0,
+      onboardingComplete: model.onboardingComplete ?? false,
+      isEmailVerified: model.isEmailVerified ?? false,
+      isApproved: model.onboardingComplete ?? false,
     );
   }
 
@@ -116,6 +156,9 @@ class DriverProfileResponseModel extends Equatable {
       'onboardingComplete': onboardingComplete,
       'isEmailVerified': isEmailVerified,
       'isApproved': isApproved,
+      'rcBook': rcUrl,
+      'insurance': insuranceUrl,
+      'status': status,
     };
   }
 
@@ -146,5 +189,8 @@ class DriverProfileResponseModel extends Equatable {
         onboardingComplete,
         isEmailVerified,
         isApproved,
+        rcUrl,
+        insuranceUrl,
+        status,
       ];
 }

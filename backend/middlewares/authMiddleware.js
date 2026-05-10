@@ -94,7 +94,6 @@ const verifyToken = async (req, res, next) => {
         return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
     }
 
-    // Legacy env‑guarded bypass (kept for backwards compatibility)
     if (normalizedToken.includes('dev-token-bypass') && allowDevBypass) {
         console.log(`[AUTH-DEBUG] >>> Dev Bypass Triggered (legacy flag)`);
         const devUid = req.headers['x-dev-uid'] || req.headers['x-dev-id'];

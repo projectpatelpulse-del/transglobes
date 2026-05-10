@@ -155,6 +155,42 @@ class AuthService {
     return null;
   }
 
+  // --- REST AUTH HELPERS ---
+  static const String _restTokenKey = 'auth_token';
+  static const String _restUserKey = 'user_data';
+
+  Future<void> saveRestAuth(String token, Map<String, dynamic> userData) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_restTokenKey, token);
+    await prefs.setString(_restUserKey, jsonEncode(userData));
+    
+    // Update local user state
+    _localUser = MockUser(
+      uid: userData['id']?.toString() ?? userData['_id']?.toString() ?? '',
+      displayName: userData['name']?.toString() ?? '',
+      email: userData['email']?.toString() ?? '',
+    );
+    _authStateController.add(_localUser);
+  }
+
+  Future<void> clearRestAuth() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_restTokenKey);
+    await prefs.remove(_restUserKey);
+    _localUser = null;
+    _authStateController.add(null);
+  }
+
+  Future<Map<String, String>> buildAuthHeaders({
+    bool includeContentType = true,
+  }) async {
+    final token = await getIdToken();
+    return {
+      if (includeContentType) 'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+  }
+
   // Save login state
   Future<void> _persistLoginState(bool isLoggedIn) async {
     final prefs = await SharedPreferences.getInstance();
@@ -377,7 +413,7 @@ class AuthService {
 
   Future<Map<String, dynamic>> _signUpApi(String name, String email,
       String password, String aadhar, String pan) async {
-    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/register');
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/register');
     final response = await _post(url, {
       'name': name,
       'email': email,
@@ -389,7 +425,7 @@ class AuthService {
   }
 
   Future<Map<String, dynamic>> _signInApi(String email, String password) async {
-    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/login');
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/login');
     final response = await _post(url, {
       'email': email,
       'password': password,

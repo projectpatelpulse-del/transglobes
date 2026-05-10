@@ -18,6 +18,8 @@ import 'address_book_screen.dart';
 import '../models/address_model.dart';
 import 'my_logistics_bookings_screen.dart';
 import '../providers/user_provider.dart';
+import '../services/rest_api_repository.dart';
+
 
 // ─── Helper cost per person ─────────────────────────────
 const double _helperCostPerPerson = 800.0; // ₹800 per helper
@@ -497,38 +499,24 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
     Map<String, dynamic>? pickupAddress,
     Map<String, dynamic>? receivedAddress,
   }) async {
-    final authService = ref.read(authServiceProvider);
-    await authService.waitForSession();
-    final user = authService.currentUser;
-    final userId = user?.uid as String? ?? 'guest';
-    final userPhone = (user is MockUser) ? user.phoneNumber ?? '' : user?.phoneNumber ?? '';
+    final repo = ref.read(restApiRepositoryProvider);
     
-    // Attempt to get name from the provider first (most reliable Mongo data)
-    String userName = ref.read(userProfileProvider).value ?? '';
-    if (userName.isEmpty || userName == 'Transglobal User') {
-       userName = (user is MockUser) ? user.displayName ?? 'User' : user?.displayName ?? 'User';
-    }
-    
-    final apiService = ref.read(apiServiceProvider);
     final payload = {
-      'userId': userId,
-      'userName': userName,
-      'userPhone': userPhone,
-      'pickup': {
-        'name':    _pickup!['name'],
+      'type': 'logistics',
+      'pickupLocation': {
+        'title':    _pickup!['name'],
         'address': _pickup!['address'],
-        'lat':     _parseDouble(_pickup!['lat']),
-        'lng':     _parseDouble(_pickup!['lng']),
+        'latitude':     _parseDouble(_pickup!['lat']),
+        'longitude':     _parseDouble(_pickup!['lng']),
       },
-      'dropoff': {
-        'name':    _dropoff!['name'],
+      'dropLocation': {
+        'title':    _dropoff!['name'],
         'address': _dropoff!['address'],
-        'lat':     _parseDouble(_dropoff!['lat']),
-        'lng':     _parseDouble(_dropoff!['lng']),
+        'latitude':     _parseDouble(_dropoff!['lat']),
+        'longitude':     _parseDouble(_dropoff!['lng']),
       },
-      'distanceKm':     _distance,
+      'distance':     _distance,
       'vehicleType':    _selectedVehicle ?? 'General',
-      'vehiclePrice':   _vehiclePrice,
       'items': _addedItems.map((item) => {
         'itemName': item.name,
         'type':     item.type,
@@ -536,28 +524,26 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
         'height':   item.height,
         'width':    item.width,
         'unit':     item.unit,
+        'imageUrl': item.savedImageUrl,
       }).toList(),
       'helperCount':    _helperCount,
-      'helperCost':     _helperCost,
-      'discountAmount': _discountAmount,
-      'totalPrice':     _totalPrice,
-      'appliedCoupon':  _appliedCoupon,
-      'pickupAddress':  pickupAddress,
-      'receivedAddress': receivedAddress,
+      'discount': _discountAmount,
+      'fare':     _totalPrice,
+      'couponCode':  _appliedCoupon,
+      'pickupAddressDetails':  pickupAddress,
+      'deliveryAddressDetails': receivedAddress,
     };
-    final data = await apiService.postWithFallback(
-      '/api/logistics/book',
-      '/api/logistics-bookings',
-      payload,
-    );
 
-    if (data['success'] == true) {
-      debugPrint('Logistics booking saved: ${data['bookingId']}');
-      return data['bookingId'] as String? ?? '';
+    final response = await repo.createBooking(payload);
+
+    if (response.success && response.data != null) {
+      debugPrint('Logistics booking saved: ${response.data!.bookingId}');
+      return response.data!.bookingId!;
     } else {
-      throw Exception('Failed to save booking: ${data['message']}');
+      throw Exception(response.message ?? 'Failed to save booking');
     }
   }
+
 
   // ─── Build ───────────────────────────────────────────────
   @override

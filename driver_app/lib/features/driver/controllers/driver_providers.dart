@@ -25,13 +25,11 @@ import '../models/response/notification_response_model.dart';
 import '../models/request/logout_request_model.dart';
 import '../models/response/logout_response_model.dart';
 
-final apiClientProvider = Provider<ApiClient>((ref) {
-  return ApiClient();
-});
+import '../../../services/rest_api_repository.dart';
 
 final driverRepositoryProvider = Provider<DriverRepository>((ref) {
-  final apiClient = ref.watch(apiClientProvider);
-  return DriverRepository(apiClient);
+  final repo = ref.watch(restApiRepositoryProvider);
+  return DriverRepository(repo);
 });
 
 // Profile Controller

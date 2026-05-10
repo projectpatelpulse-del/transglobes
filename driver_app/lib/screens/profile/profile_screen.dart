@@ -21,6 +21,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _locationSharing = true;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(driverProfileControllerProvider.notifier).getDriverProfile();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final vehicleType = ref.watch(vehicleTypeProvider);
     final isDark = ref.watch(themeProvider);
@@ -153,6 +161,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               driver.signatureUrl.isNotEmpty ? 'Uploaded' : 'Action Required', 
                               driver.signatureUrl.isNotEmpty
                             ),
+                            const Divider(height: 20),
+                            _buildDocRow(
+                              'RC Book', 
+                              driver.rcUrl.isNotEmpty ? 'Uploaded' : 'Action Required', 
+                              driver.rcUrl.isNotEmpty
+                            ),
+                            const Divider(height: 20),
+                            _buildDocRow(
+                              'Insurance', 
+                              driver.insuranceUrl.isNotEmpty ? 'Uploaded' : 'Action Required', 
+                              driver.insuranceUrl.isNotEmpty
+                            ),
                           ],
                         ),
                       );
@@ -216,7 +236,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildProfileHeader(ApiState<DriverProfileResponseModel> state, vehicleType, bool isDark) {
+  Widget _buildProfileHeader(ApiState<DriverProfileResponseModel> state, VehicleType vehicleType, bool isDark) {
     if (state.status == ApiStatus.loading) {
       return const Center(child: CircularProgressIndicator());
     }

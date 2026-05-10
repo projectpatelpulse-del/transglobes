@@ -36,7 +36,7 @@ class DatabaseService {
 
   Future<bool> saveDriverToBackend(dynamic user, [String? token]) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/sync');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/sync');
       final response = await http.post(
         url,
         headers: _getHeaders(token, uid: user.uid),
@@ -48,7 +48,7 @@ class DatabaseService {
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = json.decode(response.body);
-        return (data['isRegistered'] == true) || (data['hasDocs'] == true);
+        return (data['hasDocs'] == true);
       } else {
         final error = json.decode(response.body);
         throw Exception(error['message'] ?? 'Failed to sync with backend');
@@ -62,7 +62,7 @@ class DatabaseService {
   // Save driver profile to Backend
   Future<void> saveDriverProfile(DriverModel driver, [String? token]) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/sync');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/sync');
 
       final response = await http.post(
         url,
@@ -99,7 +99,7 @@ class DatabaseService {
   }) async {
     try {
       final url =
-          Uri.parse('${AppConfig.apiBaseUrl}/api/driver/profile/update');
+          Uri.parse('${AppConfig.apiBaseUrl}/driver/profile/update');
       final response = await http.put(
         url,
         headers: {
@@ -131,7 +131,7 @@ class DatabaseService {
     String? uid,
   }) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/upload');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/upload');
       var request = http.MultipartRequest('POST', url);
 
       request.headers.addAll(_getHeaders(token, uid: uid, isMultipart: true));
@@ -200,7 +200,7 @@ class DatabaseService {
   // Get driver profile from backend
   Future<DriverModel?> getDriverProfile(String uid, String token) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/profile');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/profile');
       final response = await http
           .get(
             url,
@@ -221,7 +221,7 @@ class DatabaseService {
   // Check if onboarding is complete
   Future<bool> isOnboardingComplete(String uid, String token) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/status');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/status');
       final response = await http
           .get(
             url,
@@ -232,7 +232,7 @@ class DatabaseService {
         final data = json.decode(response.body);
         // If they are in the DB (isRegistered), we consider initial registration "complete"
         // so we don't show the multi-step registration flow again.
-        return (data['isRegistered'] == true) || (data['hasDocs'] == true);
+        return (data['hasDocs'] == true);
       }
       return false;
     } catch (e) {
@@ -243,7 +243,7 @@ class DatabaseService {
 
   Future<Map<String, dynamic>> sendOTP(String email) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/otp/send');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/otp/send');
       final response = await http
           .post(
             url,
@@ -264,7 +264,7 @@ class DatabaseService {
 
   Future<bool> verifyOTP(String email, String otp, String token) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/otp/verify');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/otp/verify');
       final response = await http
           .post(
             url,
@@ -292,7 +292,7 @@ class DatabaseService {
     required String panCard,
   }) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/driver/register');
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/register');
       final response = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
@@ -326,7 +326,7 @@ class DatabaseService {
   Future<bool> checkEmailAvailability(String email) async {
     try {
       final url = Uri.parse(
-        '${AppConfig.apiBaseUrl}/api/driver/check-email',
+        '${AppConfig.apiBaseUrl}/driver/check-email',
       ).replace(queryParameters: {'email': email.trim()});
       final response = await http.get(url);
       if (response.statusCode == 200) {

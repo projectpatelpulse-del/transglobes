@@ -44,7 +44,7 @@ router.post('/', upload.single('image'), async (req, res) => {
             imageUrl = await uploadToImageKit(
                 req.file.buffer,
                 `item_${userId}_${Date.now()}`,
-                '/TRANSGLOBE/logistic-goods'
+                'transglob/driverapp'
             );
         }
 
@@ -77,7 +77,7 @@ router.post('/upload-image', upload.single('image'), async (req, res) => {
         const url = await uploadToImageKit(
             req.file.buffer,
             `item_img_${userId}_${Date.now()}`,
-            '/TRANSGLOBE/logistic-goods'
+            'transglob/driverapp'
         );
 
         res.json({ url });

@@ -34,20 +34,20 @@ class AppConfig {
   }
 
   static String get apiBaseUrl {
+    String url;
     if (_overrideApiBaseUrl.isNotEmpty) {
-      return _overrideApiBaseUrl;
+      url = _overrideApiBaseUrl;
+    } else if (_isVpsWeb) {
+      url = _vpsBackendUrl;
+    } else if (_isLocalhostWeb) {
+      url = _localBackendUrl;
+    } else {
+      url = dotenv.env['API_BASE_URL'] ?? _defaultBackendUrl;
     }
-    if (_isVpsWeb) {
-      return _vpsBackendUrl;
-    }
-    if (_isLocalhostWeb) {
-      return _localBackendUrl;
-    }
-    final envUrl = dotenv.env['API_BASE_URL'];
-    if (envUrl != null && envUrl.isNotEmpty) {
-      return envUrl;
-    }
-    return _defaultBackendUrl;
+
+    if (url.endsWith('/api')) return url;
+    if (url.endsWith('/api/')) return url.substring(0, url.length - 1);
+    return url.endsWith('/') ? '${url}api' : '$url/api';
   }
 
   // Socket server root (WITHOUT /api suffix)

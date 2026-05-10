@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../providers/api_state_providers.dart';
 import '../services/auth_service.dart';
 import '../services/api_service.dart';
 import '../providers/app_providers.dart';
@@ -18,13 +19,15 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with SingleTickerProviderStateMixin {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _otpController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
-  bool _isLoading = false;
-  bool _otpSent = false;
-  String? _verificationId;
+  bool _isLogin = true;
+  bool _obscurePassword = true;
+
 
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
@@ -50,129 +53,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
     _phoneController.dispose();
-    _otpController.dispose();
     _animationController.dispose();
     super.dispose();
   }
 
-  Future<void> _sendOtp() async {
+
+  Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    final authController = ref.read(authControllerProvider.notifier);
 
-    try {
-      final authService = ref.read(authServiceProvider);
-
-      await authService.verifyPhoneNumber(
-        phoneNumber: '+91${_phoneController.text}',
-        onCodeSent: (verificationId, resendToken) {
-          if (mounted) {
-            setState(() {
-              _verificationId = verificationId;
-              _otpSent = true;
-              _isLoading = false;
-            });
-            _showSnackBar(
-              kDemoMode
-                  ? 'Demo Mode: Enter any 6 digits'
-                  : 'OTP sent successfully!',
-              isSuccess: true,
-            );
-          }
-        },
-        onVerificationFailed: (e) {
-          if (mounted) {
-            setState(() => _isLoading = false);
-            _showSnackBar('Error: ${e.message}', isSuccess: false);
-          }
-        },
-        onVerificationCompleted: (credential) async {
-          await authService.signInWithCredential(credential);
-        },
-        onCodeAutoRetrievalTimeout: (verificationId) {
-          _verificationId = verificationId;
-        },
+    if (_isLogin) {
+      final success = await authController.login(
+        _emailController.text.trim(),
+        _passwordController.text,
       );
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        _showSnackBar('Error: $e', isSuccess: false);
-      }
-    }
-  }
-
-  Future<void> _verifyOtp() async {
-    if (_verificationId == null || _otpController.text.length != 6) {
-      _showSnackBar('Please enter a 6-digit OTP', isSuccess: false);
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      final authService = ref.read(authServiceProvider);
-      await authService.signInWithPhoneCredential(
-        _verificationId!,
-        _otpController.text,
-      );
-
-      await authService.waitForSession();
-      final loginToken = await authService.getIdToken();
-      if (kDebugMode) {
-        debugPrint('[USER AUTH] Login token: ${loginToken ?? "null"}');
-      }
-
-      if (mounted) {
-        if (kDemoMode) {
-          ref.read(demoUserProvider.notifier).login();
-        }
-
-        // Save phone number to DB after OTP verification
-        try {
-          final apiService = ref.read(apiServiceProvider);
-          final mobileNumber = '+91${_phoneController.text}';
-          final uid = authService.currentUser?.uid;
-
-          final response = await apiService.postWithFallback(
-            '/api/auth/register-phone',
-            '/api/user/register-phone',
-            {
-            'mobileNumber': mobileNumber,
-            'uid': uid,
-            },
-          );
-
-          final isNewUser = response['isNewUser'] == true;
-          final existingName = response['user']?['name'] ?? '';
-
-          if (isNewUser || existingName.isEmpty) {
-            // First time user — navigate to Name Input Screen (mandatory)
-            if (mounted) {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (_) => NameInputScreen(mobileNumber: mobileNumber),
-                ),
-              );
-            }
-            return;
-          }
-        } catch (syncError) {
-          debugPrint('Failed to register phone with backend: $syncError');
-        }
-
-        // Existing user with name — go directly to home
+      if (success && mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const HomeScreen()),
         );
+      } else {
+        final error = ref.read(authControllerProvider).error;
+        _showSnackBar(error ?? 'Login failed', isSuccess: false);
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        _showSnackBar('Invalid OTP', isSuccess: false);
+    } else {
+      final success = await authController.register(
+        _nameController.text.trim(),
+        _emailController.text.trim(),
+        _phoneController.text.trim(),
+        _passwordController.text,
+      );
+      if (success && mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+      } else {
+        final error = ref.read(authControllerProvider).error;
+        _showSnackBar(error ?? 'Registration failed', isSuccess: false);
       }
     }
   }
+
 
   void _showSnackBar(String message, {required bool isSuccess}) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -197,7 +122,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
     final primary = context.theme.primaryColor;
+
     final cardBorder = context.theme.dividerColor.withOpacity(0.12);
 
     return Scaffold(
@@ -275,9 +202,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 // Title
                                 Center(
                                   child: Text(
-                                    _otpSent
-                                        ? 'Verify OTP'
-                                        : 'Login or Sign up',
+                                    _isLogin ? 'Login' : 'Create Account',
                                     style: TextStyle(
                                       fontSize: 28,
                                       fontWeight: FontWeight.bold,
@@ -294,9 +219,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 20),
                                     child: Text(
-                                      _otpSent
-                                          ? 'Enter the 6-digit code sent to\n+91 ${_phoneController.text}'
-                                          : 'Enter your mobile number to proceed. We will send you an OTP to verify.',
+                                      _isLogin
+                                          ? 'Welcome back! Please login to continue.'
+                                          : 'Join us today to start your journey.',
                                       style: TextStyle(
                                         fontSize: 14,
                                         color: context.colors.textSecondary,
@@ -307,121 +232,59 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   ),
                                 ),
 
+
                                 const SizedBox(height: 40),
 
-                                if (!_otpSent) ...[
-                                  // Phone Number Label
-                                  Text(
-                                    'Enter your phone number',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: context.colors.textPrimary,
-                                    ),
+                                if (!_isLogin) ...[
+                                  _buildTextField(
+                                    controller: _nameController,
+                                    label: 'Full Name',
+                                    hint: 'Enter your name',
+                                    icon: Icons.person_outline,
+                                    validator: (v) => (v == null || v.isEmpty) ? 'Name is required' : null,
                                   ),
-                                  const SizedBox(height: 12),
-
-                                  // Phone Input
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      color: context.theme.cardColor,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: context.theme.dividerColor
-                                            .withOpacity(0.1),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        // Country Code
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 18,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            border: Border(
-                                              right: BorderSide(
-                                                color: context
-                                                    .theme.dividerColor
-                                                    .withOpacity(0.1),
-                                              ),
-                                            ),
-                                          ),
-                                          child: Text(
-                                            '+91',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 15,
-                                              color: context.colors.textPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                        // Phone Field
-                                        Expanded(
-                                          child: TextFormField(
-                                            controller: _phoneController,
-                                            keyboardType: TextInputType.phone,
-                                            maxLength: 10,
-                                            inputFormatters: [
-                                              FilteringTextInputFormatter
-                                                  .digitsOnly,
-                                            ],
-                                            decoration: InputDecoration(
-                                              hintText:
-                                                  'Enter your phone number',
-                                              hintStyle: TextStyle(
-                                                color: context
-                                                    .colors.textSecondary
-                                                    ?.withOpacity(0.5),
-                                              ),
-                                              counterText: '',
-                                              border: InputBorder.none,
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 16,
-                                                vertical: 18,
-                                              ),
-                                            ),
-                                            style: TextStyle(
-                                              color: context.colors.textPrimary,
-                                            ),
-                                            validator: (value) {
-                                              if (value == null ||
-                                                  value.length != 10) {
-                                                return 'Enter a valid 10-digit number';
-                                              }
-                                              return null;
-                                            },
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  const SizedBox(height: 20),
+                                  _buildTextField(
+                                    controller: _phoneController,
+                                    label: 'Phone Number',
+                                    hint: 'Enter phone number',
+                                    icon: Icons.phone_android_outlined,
+                                    keyboardType: TextInputType.phone,
+                                    validator: (v) => (v == null || v.length < 10) ? 'Valid phone required' : null,
                                   ),
-                                ] else ...[
-                                  // OTP Input
-                                  _buildOtpInput(),
-
-                                  const SizedBox(height: 16),
-
-                                  // Change phone number
-                                  Center(
-                                    child: TextButton(
-                                      onPressed: () {
-                                        setState(() {
-                                          _otpSent = false;
-                                          _otpController.clear();
-                                        });
-                                      },
-                                      child: Text(
-                                        'Change phone number',
-                                        style: TextStyle(
-                                          color: context.colors.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                                  const SizedBox(height: 20),
                                 ],
+
+                                _buildTextField(
+                                  controller: _emailController,
+                                  label: 'Email Address',
+                                  hint: 'Enter your email',
+                                  icon: Icons.email_outlined,
+                                  keyboardType: TextInputType.emailAddress,
+                                  validator: (v) => (v == null || !v.contains('@')) ? 'Valid email required' : null,
+                                ),
+                                const SizedBox(height: 20),
+
+                                _buildTextField(
+                                  controller: _passwordController,
+                                  label: 'Password',
+                                  hint: 'Enter password',
+                                  icon: Icons.lock_outline,
+                                  isPassword: true,
+                                  obscureText: _obscurePassword,
+                                  onToggleVisibility: () => setState(() => _obscurePassword = !_obscurePassword),
+                                  validator: (v) => (v == null || v.length < 6) ? 'Min 6 characters required' : null,
+                                ),
+
+                                if (_isLogin)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: () {},
+                                      child: Text('Forgot Password?', style: TextStyle(color: context.theme.primaryColor, fontSize: 13)),
+                                    ),
+                                  ),
+
 
                                 const SizedBox(height: 32),
 
@@ -430,48 +293,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   width: double.infinity,
                                   height: 56,
                                   child: ElevatedButton(
-                                    onPressed: _isLoading
-                                        ? null
-                                        : (_otpSent ? _verifyOtp : _sendOtp),
+                                    onPressed: authState.isLoading ? null : _handleSubmit,
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          context.theme.primaryColor,
-                                      disabledBackgroundColor:
-                                          context.theme.disabledColor,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
+                                      backgroundColor: context.theme.primaryColor,
+                                      disabledBackgroundColor: context.theme.disabledColor,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                                     ),
-                                    child: _isLoading
-                                        ? SizedBox(
-                                            width: 24,
-                                            height: 24,
-                                            child: CircularProgressIndicator(
-                                              color: Colors.white,
-                                              strokeWidth: 2.5,
-                                            ),
-                                          )
+                                    child: authState.isLoading
+                                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                                         : Text(
-                                            _otpSent ? 'Verify' : 'Continue',
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.white,
-                                            ),
+                                            _isLogin ? 'Login' : 'Create Account',
+                                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
                                           ),
                                   ),
                                 ),
 
+
                                 const SizedBox(height: 36),
                                 Center(
-                                  child: Text(
-                                    'Need help?',
-                                    style: TextStyle(
-                                      color: context.theme.primaryColor,
-                                      fontWeight: FontWeight.w600,
+                                  child: TextButton(
+                                    onPressed: () => setState(() => _isLogin = !_isLogin),
+                                    child: RichText(
+                                      text: TextSpan(
+                                        text: _isLogin ? "Don't have an account? " : "Already have an account? ",
+                                        style: TextStyle(color: context.colors.textSecondary, fontSize: 13),
+                                        children: [
+                                          TextSpan(
+                                            text: _isLogin ? 'Sign Up' : 'Login',
+                                            style: TextStyle(color: context.theme.primaryColor, fontWeight: FontWeight.bold),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
+
                                 const SizedBox(height: 20),
                               ],
                             ),
@@ -489,53 +345,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildOtpInput() {
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    bool isPassword = false,
+    bool obscureText = false,
+    VoidCallback? onToggleVisibility,
+    TextInputType keyboardType = TextInputType.text,
+    String? Function(String?)? validator,
+  }) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: context.theme.cardColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: context.theme.dividerColor.withOpacity(0.1),
+        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: controller,
+          obscureText: obscureText,
+          keyboardType: keyboardType,
+          validator: validator,
+          style: TextStyle(color: context.colors.textPrimary, fontSize: 15),
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixIcon: Icon(icon, size: 20, color: context.theme.primaryColor.withOpacity(0.7)),
+            suffixIcon: isPassword
+                ? IconButton(
+                    icon: Icon(obscureText ? Icons.visibility_off : Icons.visibility, size: 20),
+                    onPressed: onToggleVisibility,
+                  )
+                : null,
+            filled: true,
+            fillColor: context.theme.cardColor,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: context.theme.dividerColor.withOpacity(0.1)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: context.theme.dividerColor.withOpacity(0.1)),
             ),
           ),
-          child: TextField(
-            controller: _otpController,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 16,
-              color: context.colors.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: '• • • • • •',
-              hintStyle: TextStyle(
-                fontSize: 24,
-                letterSpacing: 8,
-                color: context.colors.textSecondary?.withOpacity(0.5),
-              ),
-              counterText: '',
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 24,
-                vertical: 20,
-              ),
-            ),
-            onChanged: (value) {
-              setState(() {});
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Enter 6-digit OTP',
-          style: TextStyle(fontSize: 13, color: context.colors.textSecondary),
         ),
       ],
     );
   }
 }
+

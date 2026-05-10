@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../core/app_router.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
+import '../../providers/auth_provider.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -77,102 +78,53 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       });
       return;
     }
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    final authCtrl = ref.read(authControllerProvider.notifier);
+    final dbService = ref.read(databaseServiceProvider);
 
-    try {
-      final authService = ref.read(authServiceProvider);
-      final dbService = ref.read(databaseServiceProvider);
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
 
-      final email = _emailController.text.trim();
-      final password = _passwordController.text.trim();
-
-      if (_isLogin) {
-        final response = await authService.signInCustom(email, password);
-        if (response['success']) {
-          final isComplete = await dbService.isOnboardingComplete(
-              response['user']['id'], response['token']);
-          if (mounted) {
-            setState(() => _isLoading = false);
-            if (isComplete) {
-              Navigator.pushReplacementNamed(context, AppRouter.home);
-            } else {
-              Navigator.pushReplacementNamed(context, AppRouter.onboarding);
-            }
-          }
-        } else {
-          setState(() {
-            _errorMessage = response['message'];
-            _isLoading = false;
-          });
-        }
-      } else {
-        // Sign Up
-        final name = _nameController.text.trim();
-        final aadhar = _aadharController.text.trim();
-        final pan = _panController.text.trim().toUpperCase();
-
-        // 1. Proactive check if email is already in Mongo
-        final exists = await dbService.checkEmailAvailability(email);
-        if (exists) {
-          setState(() {
-            _isLogin = true; // Switch to login tab
-            _showEmailForm = true; // Show the email/password fields
-            _errorMessage =
-                "Email registered previously. Please enter your password to login.";
-            _isLoading = false;
-          });
-          return;
-        }
-
-        final response = await authService.signUpCustom(
-          name: name,
-          email: email,
-          password: password,
-          aadharCard: aadhar,
-          panCard: pan,
-        );
-
-        if (response['success']) {
-          if (mounted) {
-            setState(() => _isLoading = false);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Registration successful! 🎉'),
-                backgroundColor: AppTheme.neonGreen,
-              ),
-            );
-            Navigator.pushReplacementNamed(context, AppRouter.onboarding);
-          }
-        } else {
-          final message = (response['message'] ?? '').toString();
-          final normalizedMessage = message.toLowerCase();
-          if (normalizedMessage.contains('already registered') ||
-              normalizedMessage.contains('already exists')) {
-            setState(() {
-              _isLogin = true;
-              _showEmailForm = true;
-              _errorMessage =
-                  'Email registered previously. Please enter your password to login.';
-              _isLoading = false;
-            });
-            return;
-          }
-          setState(() {
-            _errorMessage =
-                message.isNotEmpty ? message : 'Registration failed';
-            _isLoading = false;
-          });
-        }
-      }
-    } catch (e) {
-      if (mounted) {
+    if (!_isLogin) {
+      final exists = await dbService.checkEmailAvailability(email);
+      if (exists) {
         setState(() {
-          _errorMessage = e.toString().replaceAll('Exception: ', '');
-          _isLoading = false;
+          _isLogin = true;
+          _showEmailForm = true;
+          _errorMessage = "Email registered previously. Please enter your password to login.";
         });
+        return;
+      }
+    }
+
+    bool success = false;
+    if (_isLogin) {
+      success = await authCtrl.login(email, password);
+    } else {
+      success = await authCtrl.register({
+        'name': _nameController.text.trim(),
+        'email': email,
+        'password': password,
+        'aadharCard': _aadharController.text.trim(),
+        'panCard': _panController.text.trim().toUpperCase(),
+      });
+    }
+
+    if (success && mounted) {
+      final authService = ref.read(authServiceProvider);
+      final token = await authService.getIdToken();
+      final user = authService.currentUser;
+      
+      final isComplete = await dbService.isOnboardingComplete(
+        user.uid, 
+        token ?? ''
+      );
+      
+      if (mounted) {
+        if (isComplete) {
+          Navigator.pushReplacementNamed(context, AppRouter.home);
+        } else {
+          Navigator.pushReplacementNamed(context, AppRouter.onboarding);
+        }
       }
     }
   }
@@ -223,6 +175,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     }
   }
 
+ 
+ 
   // ── Facebook Sign-In ───────────────────────────────────────────────────────
   Future<void> _signInWithFacebook() async {
     setState(() {
@@ -271,6 +225,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    final isLoading = authState.isLoading || _isGoogleLoading || _isFacebookLoading;
+    final errorMessage = authState.error ?? _errorMessage;
+
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
       body: SafeArea(
@@ -513,47 +471,48 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                             color: AppTheme.darkDivider)),
                                   ],
                                 ),
-                                const SizedBox(height: 20),
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 56,
-                                  child: OutlinedButton(
-                                    onPressed: _isGoogleLoading
-                                        ? null
-                                        : _signInWithGoogle,
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(
-                                          color: AppTheme.neonGreen,
-                                          width: 1.5),
-                                      backgroundColor: AppTheme.darkSurface,
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(16)),
-                                    ),
-                                    child: _isGoogleLoading
-                                        ? const SizedBox(
-                                            height: 20,
-                                            width: 20,
-                                            child: CircularProgressIndicator(
-                                                color: AppTheme.neonGreen,
-                                                strokeWidth: 2))
-                                        : Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              _googleIcon(),
-                                              const SizedBox(width: 12),
-                                              const Text(
-                                                'CONTINUE WITH GOOGLE',
-                                                style: TextStyle(
-                                                    color: AppTheme.neonGreen,
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 14),
-                                              ),
-                                            ],
-                                          ),
-                                  ),
-                                ),
+                                // const SizedBox(height: 20),
+                                // SizedBox(
+                                //   width: double.infinity,
+                                //   height: 56,
+                                //   child: OutlinedButton(
+                                //     onPressed: _isGoogleLoading
+                                //         ? null
+                                //         : _signInWithGoogle,
+                                //     style: OutlinedButton.styleFrom(
+                                //       side: const BorderSide(
+                                //           color: AppTheme.neonGreen,
+                                //           width: 1.5),
+                                //       backgroundColor: AppTheme.darkSurface,
+                                //       shape: RoundedRectangleBorder(
+                                //           borderRadius:
+                                //               BorderRadius.circular(16)),
+                                //     ),
+                                //     child: _isGoogleLoading
+                                //         ? const SizedBox(
+                                //             height: 20,
+                                //             width: 20,
+                                //             child: CircularProgressIndicator(
+                                //                 color: AppTheme.neonGreen,
+                                //                 strokeWidth: 2))
+                                //         : Row(
+                                //             mainAxisAlignment:
+                                //                 MainAxisAlignment.center,
+                                //             children: [
+                                //               _googleIcon(),
+                                //               const SizedBox(width: 12),
+                                //               const Text(
+                                //                 'CONTINUE WITH GOOGLE',
+                                //                 style: TextStyle(
+                                //                     color: AppTheme.neonGreen,
+                                //                     fontWeight: FontWeight.w800,
+                                //                     fontSize: 14),
+                                //               ),
+                                //             ],
+                                //           ),
+                                //   ),
+                                // ),
+                             
                               ],
                             ),
                           ],
@@ -677,46 +636,47 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                             const SizedBox(height: 20),
 
                             // ── Google Sign-In Button ──────────────────────────────────
-                            SizedBox(
-                              width: double.infinity,
-                              height: 56,
-                              child: OutlinedButton(
-                                onPressed:
-                                    _isGoogleLoading ? null : _signInWithGoogle,
-                                style: OutlinedButton.styleFrom(
-                                  side: BorderSide(
-                                      color:
-                                          AppTheme.darkDivider.withOpacity(0.6),
-                                      width: 1.5),
-                                  backgroundColor: AppTheme.darkSurface,
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16)),
-                                ),
-                                child: _isGoogleLoading
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                            color: AppTheme.neonGreen,
-                                            strokeWidth: 2))
-                                    : Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          _googleIcon(),
-                                          const SizedBox(width: 12),
-                                          const Text(
-                                            'Continue with Google',
-                                            style: TextStyle(
-                                              color: AppTheme.darkTextPrimary,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                            ),
+                            // SizedBox(
+                            //   width: double.infinity,
+                            //   height: 56,
+                            //   child: OutlinedButton(
+                            //     onPressed:
+                            //         _isGoogleLoading ? null : _signInWithGoogle,
+                            //     style: OutlinedButton.styleFrom(
+                            //       side: BorderSide(
+                            //           color:
+                            //               AppTheme.darkDivider.withOpacity(0.6),
+                            //           width: 1.5),
+                            //       backgroundColor: AppTheme.darkSurface,
+                            //       shape: RoundedRectangleBorder(
+                            //           borderRadius: BorderRadius.circular(16)),
+                            //     ),
+                            //     child: _isGoogleLoading
+                            //         ? const SizedBox(
+                            //             height: 20,
+                            //             width: 20,
+                            //             child: CircularProgressIndicator(
+                            //                 color: AppTheme.neonGreen,
+                            //                 strokeWidth: 2))
+                            //         : Row(
+                            //             mainAxisAlignment:
+                            //                 MainAxisAlignment.center,
+                            //             children: [
+                            //               _googleIcon(),
+                            //               const SizedBox(width: 12),
+                            //               const Text(
+                            //                 'Continue with Google',
+                            //                 style: TextStyle(
+                            //                   color: AppTheme.darkTextPrimary,
+                            //                   fontSize: 15,
+                            //                   fontWeight: FontWeight.w600,
+                            //                 ),
+                            //               ),
+                            //             ],
+                            //           ),
+                            //   ),
+                            // ),
+                            
                             const SizedBox(height: 14),
 
                             // ── Continue with Email Button (toggle) ────────────────────
@@ -771,21 +731,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                             const SizedBox(height: 24),
 
                             // ── Other social buttons ───────────────────────────────────
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _socialButton(Icons.apple, () {}),
-                                const SizedBox(width: 16),
-                                _socialButton(
-                                  Icons.facebook,
-                                  _isFacebookLoading
-                                      ? null
-                                      : _signInWithFacebook,
-                                  isLoading: _isFacebookLoading,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 32),
+                            // Row(
+                            //   mainAxisAlignment: MainAxisAlignment.center,
+                            //   children: [
+                            //     _socialButton(Icons.apple, () {}),
+                            //     const SizedBox(width: 16),
+                            //     _socialButton(
+                            //       Icons.facebook,
+                            //       _isFacebookLoading
+                            //           ? null
+                            //           : _signInWithFacebook,
+                            //       isLoading: _isFacebookLoading,
+                            //     ),
+                            //   ],
+                            // ),
+                            // const SizedBox(height: 32),
+                     
                           ],
                         ],
                       ),

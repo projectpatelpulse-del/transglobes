@@ -1,0 +1,266 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/api_response.dart';
+import '../models/booking_model.dart';
+import '../models/wallet_model.dart';
+import '../models/shuttle_model.dart';
+import '../models/notification_model.dart';
+import 'api_service.dart';
+import 'auth_service.dart';
+
+final restApiRepositoryProvider = Provider<RestApiRepository>((ref) {
+  final apiService = ref.watch(apiServiceProvider);
+  final authService = ref.watch(authServiceProvider);
+  return RestApiRepository(apiService, authService);
+});
+
+class RestApiRepository {
+  final ApiService _api;
+  final AuthService _auth;
+
+  RestApiRepository(this._api, this._auth);
+
+  // --- AUTH ---
+
+  Future<ApiResponse<Map<String, dynamic>>> register({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    final response = await _api.post('/auth/register', {
+      'name': name,
+      'email': email,
+      'phone': phone,
+      'password': password,
+    });
+    
+    final apiRes = ApiResponse<Map<String, dynamic>>.fromJson(
+      response,
+      (data) => data as Map<String, dynamic>,
+    );
+
+    if (apiRes.success && apiRes.data != null) {
+      final token = apiRes.data!['token'];
+      if (token != null) {
+        await _auth.saveRestAuth(token, apiRes.data!);
+      }
+    }
+    return apiRes;
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _api.post('/auth/login', {
+      'email': email,
+      'password': password,
+    });
+
+    // Login response structure: { "success": true, "token": "...", "user": { ... } }
+    final success = response['success'] ?? false;
+    final token = response['token'];
+    
+    if (success && token != null) {
+      await _auth.saveRestAuth(token, response['user'] ?? {});
+    }
+    
+    return ApiResponse<Map<String, dynamic>>(
+      success: success,
+      message: response['message'],
+      data: response['user'] != null ? Map<String, dynamic>.from(response['user']) : null,
+    );
+  }
+
+
+  Future<ApiResponse<void>> logout(String deviceId) async {
+    final response = await _api.post('/auth/logout', {'deviceId': deviceId});
+    await _auth.clearRestAuth();
+    return ApiResponse<void>.fromJson(response, (_) => null);
+  }
+
+  // --- USER PROFILE ---
+
+  Future<ApiResponse<Map<String, dynamic>>> getProfile() async {
+    final response = await _api.get('/user/profile');
+    return ApiResponse<Map<String, dynamic>>.fromJson(
+      response,
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> updateProfile({
+    String? name,
+    String? phone,
+    String? profilePic,
+  }) async {
+    final response = await _api.put('/user/profile', {
+      if (name != null) 'name': name,
+      if (phone != null) 'phone': phone,
+      if (profilePic != null) 'profilePic': profilePic,
+    });
+    return ApiResponse<Map<String, dynamic>>.fromJson(
+      response,
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  // --- BOOKINGS ---
+
+  Future<ApiResponse<BookingModel>> createBooking(Map<String, dynamic> bookingData) async {
+    final response = await _api.post('/bookings/create', bookingData);
+    // Structure: { success, message, data: { bookingId, ... } }
+    return ApiResponse<BookingModel>.fromJson(
+      response,
+      (data) => BookingModel.fromJson(data as Map<String, dynamic>),
+    );
+  }
+
+
+  Future<ApiResponse<BookingModel>> getBookingDetails(String bookingId) async {
+    final response = await _api.get('/bookings/$bookingId');
+    return ApiResponse<BookingModel>.fromJson(
+      response,
+      (data) => BookingModel.fromJson(data),
+    );
+  }
+
+  Future<ApiResponse<void>> cancelBooking({required String bookingId, required String reason}) async {
+    final response = await _api.post('/bookings/cancel', {
+      'bookingId': bookingId,
+      'reason': reason,
+    });
+    return ApiResponse<void>.fromJson(response, (_) => null);
+  }
+
+  Future<ApiResponse<List<BookingModel>>> getBookingHistory({int page = 1, int limit = 20}) async {
+    final response = await _api.get('/bookings/history?page=$page&limit=$limit');
+    return ApiResponse<List<BookingModel>>.fromJson(
+      response,
+      (data) => (data as List).map((e) => BookingModel.fromJson(e)).toList(),
+    );
+  }
+
+  // --- WALLET ---
+
+  Future<ApiResponse<UserWalletState>> getWalletBalance() async {
+    final response = await _api.get('/wallet/balance');
+    return ApiResponse<UserWalletState>.fromJson(
+      response,
+      (data) => UserWalletState.fromBalanceJson(response),
+    );
+  }
+
+  Future<ApiResponse<void>> topupWallet(double amount, String paymentMethod) async {
+    final response = await _api.post('/wallet/topup', {
+      'amount': amount,
+      'paymentMethod': paymentMethod,
+    });
+    return ApiResponse<void>.fromJson(response, (_) => null);
+  }
+
+  Future<ApiResponse<List<WalletTransaction>>> getWalletHistory({int page = 1}) async {
+    final response = await _api.get('/wallet/history?page=$page');
+    // Structure: { success, transactions: [...] }
+    final success = response['success'] ?? false;
+    final txns = response['transactions'] as List?;
+    
+    return ApiResponse<List<WalletTransaction>>(
+      success: success,
+      message: response['message'],
+      data: txns?.map((e) => WalletTransaction.fromJson(e)).toList(),
+    );
+  }
+
+
+  // --- PAYMENTS ---
+
+  Future<ApiResponse<Map<String, dynamic>>> initiatePayment({
+    required String bookingId,
+    required double amount,
+    required String paymentMethod,
+  }) async {
+    final response = await _api.post('/payments/initiate', {
+      'bookingId': bookingId,
+      'amount': amount,
+      'paymentMethod': paymentMethod,
+    });
+    // Structure: { success, paymentId, status }
+    return ApiResponse<Map<String, dynamic>>(
+      success: response['success'] ?? false,
+      message: response['message'],
+      data: response, // has paymentId, status at top level
+    );
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> refundPayment({
+    required String bookingId,
+    required String reason,
+  }) async {
+    final response = await _api.post('/payments/refund', {
+      'bookingId': bookingId,
+      'reason': reason,
+    });
+    return ApiResponse<Map<String, dynamic>>.fromJson(
+      response,
+      (data) => response,
+    );
+  }
+
+  // --- SHUTTLE ---
+
+  Future<ApiResponse<List<ShuttleRoute>>> getShuttleRoutes() async {
+    final response = await _api.get('/shuttle/routes');
+    // Structure: { success, routes: [...] }
+    final success = response['success'] ?? false;
+    final routes = response['routes'] as List?;
+
+    return ApiResponse<List<ShuttleRoute>>(
+      success: success,
+      message: response['message'],
+      data: routes?.map((e) => ShuttleRoute.fromJson(e)).toList(),
+    );
+  }
+
+
+  Future<ApiResponse<BookingModel>> bookShuttle({
+    required String routeId,
+    required int seats,
+    required String scheduledDate,
+  }) async {
+    final response = await _api.post('/shuttle/book', {
+      'routeId': routeId,
+      'seats': seats,
+      'scheduledDate': scheduledDate,
+    });
+    return ApiResponse<BookingModel>.fromJson(
+      response,
+      (data) => BookingModel.fromJson(data as Map<String, dynamic>),
+    );
+  }
+
+
+  Future<ApiResponse<ShuttleTracking>> trackShuttle(String bookingId) async {
+    final response = await _api.get('/shuttle/track/$bookingId');
+    return ApiResponse<ShuttleTracking>.fromJson(
+      response,
+      (data) => ShuttleTracking.fromJson(data),
+    );
+  }
+
+  // --- NOTIFICATIONS ---
+
+  Future<ApiResponse<List<NotificationModel>>> getNotifications() async {
+    final response = await _api.get('/notifications');
+    // Structure: { success, notifications: [...] }
+    final success = response['success'] ?? false;
+    final list = response['notifications'] as List?;
+    
+    return ApiResponse<List<NotificationModel>>(
+      success: success,
+      message: response['message'],
+      data: list?.map((e) => NotificationModel.fromJson(e)).toList(),
+    );
+  }
+
+}

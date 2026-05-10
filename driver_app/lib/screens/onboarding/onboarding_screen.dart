@@ -221,10 +221,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
         _showError('PAN number is required');
         return;
       }
-      if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]{1}$').hasMatch(pan)) {
-        _showError('Enter valid PAN number (ABCDE1234F)');
-        return;
-      }
+      // if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]{1}$').hasMatch(pan)) {
+      //   _showError('Enter valid PAN number (ABCDE1234F)');
+      //   return;
+      // }
       if (_dob == null) {
         _showError('Please select your date of birth.');
         return;

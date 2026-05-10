@@ -4,6 +4,9 @@ import '../services/auth_service.dart';
 import '../services/api_service.dart';
 import '../core/theme.dart';
 import '../providers/user_provider.dart';
+import '../services/rest_api_repository.dart';
+import '../models/booking_model.dart';
+
 
 class MyLogisticsBookingsScreen extends ConsumerStatefulWidget {
   const MyLogisticsBookingsScreen({super.key});
@@ -25,44 +28,31 @@ class _MyLogisticsBookingsScreenState extends ConsumerState<MyLogisticsBookingsS
 
   Future<void> _fetchBookings() async {
     try {
-      final authService = ref.read(authServiceProvider);
-      // Ensure web session is restored before reading currentUser
-      await authService.waitForSession();
+      final repo = ref.read(restApiRepositoryProvider);
+      setState(() => _isLoading = true);
 
-      String? userId = authService.currentUser?.uid as String?;
-
-      if (userId == null) {
-        // Fallback: try backend profile
-        try {
-          final profile = await ref.read(fullUserProfileProvider.future);
-          userId = profile?.firebaseId;
-        } catch (_) {}
-      }
-
-      if (userId == null) {
+      final response = await repo.getBookingHistory();
+      if (response.success && mounted) {
         setState(() {
-          _error = "Please log in to view your bookings";
+          _bookings = response.data ?? [];
           _isLoading = false;
         });
-        return;
+      } else {
+        setState(() {
+          _error = response.message ?? "Failed to fetch bookings";
+          _isLoading = false;
+        });
       }
-
-      final apiService = ref.read(apiServiceProvider);
-      final data = await apiService.getWithFallback(
-        '/api/logistics/history?userId=${Uri.encodeQueryComponent(userId)}',
-        '/api/logistics-bookings/user/$userId',
-      );
-      setState(() {
-        _bookings = data['data'] ?? [];
-        _isLoading = false;
-      });
     } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -115,15 +105,14 @@ class _MyLogisticsBookingsScreenState extends ConsumerState<MyLogisticsBookingsS
     );
   }
 
-  Widget _buildBookingCard(dynamic booking) {
-    final status = booking['status'] ?? 'pending';
-    final vehicle = booking['vehicleType'] ?? 'Logistics';
-    final items = booking['items'] as List? ?? [];
-    final pickup = booking['pickupAddress']?['label'] ?? booking['pickup']?['name'] ?? 'Pickup';
-    final drop = booking['receivedAddress']?['label'] ?? booking['dropoff']?['name'] ?? 'Delivery';
-    final date = DateTime.parse(booking['createdAt']).toLocal();
+  Widget _buildBookingCard(BookingModel booking) {
+    final status = booking.status;
+    final vehicle = booking.vehicleType ?? 'Logistics';
+    final pickup = booking.pickupLocation != null ? 'Location' : 'Pickup';
+    final drop = booking.dropLocation != null ? 'Location' : 'Delivery';
+    final date = booking.scheduledTime ?? DateTime.now();
     
-    final otp = booking['otp']?.toString();
+    final otp = null; // OTP not in new spec response for history yet
     
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -141,6 +130,7 @@ class _MyLogisticsBookingsScreenState extends ConsumerState<MyLogisticsBookingsS
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -195,15 +185,16 @@ class _MyLogisticsBookingsScreenState extends ConsumerState<MyLogisticsBookingsS
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(vehicle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          Text('${items.length} Item${items.length > 1 ? 's' : ''}', 
+                          Text(booking.type.toUpperCase(), 
                             style: TextStyle(color: context.colors.textSecondary, fontSize: 12)),
                         ],
                       ),
                     ),
-                    Text('₹${(double.tryParse(booking['totalPrice'].toString()) ?? 0.0).toStringAsFixed(2)}', 
+                    Text('₹${(booking.fare ?? 0.0).toStringAsFixed(2)}', 
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: context.theme.primaryColor)),
                   ],
                 ),
+
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Divider(height: 1),
@@ -269,15 +260,10 @@ class _MyLogisticsBookingsScreenState extends ConsumerState<MyLogisticsBookingsS
     return Icons.local_shipping_rounded;
   }
 
-  void _showBookingDetails(dynamic booking) {
-    final status = booking['status'] ?? 'pending';
-    final vehicle = booking['vehicleType'] ?? 'Logistics';
-    final items = booking['items'] as List? ?? [];
-    final pAddr = booking['pickupAddress'];
-    final rAddr = booking['receivedAddress'];
-    final pLoc  = booking['pickup'];
-    final dLoc  = booking['dropoff'];
-    final date = DateTime.parse(booking['createdAt']).toLocal();
+  void _showBookingDetails(BookingModel booking) {
+    final status = booking.status;
+    final vehicle = booking.vehicleType ?? 'Logistics';
+    final date = (booking.scheduledTime ?? DateTime.now()).toLocal();
 
     showModalBottomSheet(
       context: context,
@@ -332,39 +318,28 @@ class _MyLogisticsBookingsScreenState extends ConsumerState<MyLogisticsBookingsS
                     _sectionHeader('Addresses'),
                     _detailLocationCard(
                       title: 'Pickup',
-                      label: pAddr?['label'] ?? pLoc?['name'] ?? 'Pickup',
-                      fullAddress: pAddr?['fullAddress'] ?? pLoc?['address'] ?? '',
+                      label: 'Pickup Location',
+                      fullAddress: 'Lat: ${booking.pickupLocation?.lat}, Lng: ${booking.pickupLocation?.lng}',
                       icon: Icons.circle,
                       color: Colors.green,
                     ),
                     const SizedBox(height: 12),
                     _detailLocationCard(
                       title: 'Delivery',
-                      label: rAddr?['label'] ?? dLoc?['name'] ?? 'Drop-off',
-                      fullAddress: rAddr?['fullAddress'] ?? dLoc?['address'] ?? '',
+                      label: 'Drop-off Location',
+                      fullAddress: 'Lat: ${booking.dropLocation?.lat}, Lng: ${booking.dropLocation?.lng}',
                       icon: Icons.location_on,
                       color: Colors.red,
                     ),
                     const SizedBox(height: 24),
 
-                    // Items
-                    _sectionHeader('Items (${items.length})'),
-                    if (items.isEmpty)
-                      const Text('No items specified', style: TextStyle(color: Colors.grey))
-                    else
-                      ...items.map((it) => _itemCard(it)),
-
-                    const SizedBox(height: 24),
-
                     // Amount
                     _sectionHeader('Price Breakdown'),
-                    _priceRow('Vehicle Price', booking['vehiclePrice'] ?? 0),
-                    if ((booking['helperCost'] ?? 0) > 0)
-                      _priceRow('Helper Cost', booking['helperCost']),
-                    if ((booking['discountAmount'] ?? 0) > 0)
-                      _priceRow('Discount', -(booking['discountAmount'] ?? 0), isDiscount: true),
+                    _priceRow('Estimated Fare', booking.estimatedFare ?? 0),
+                    if (booking.estimatedCost != null)
+                      _priceRow('Estimated Cost', booking.estimatedCost),
                     const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider()),
-                    _priceRow('Total Amount', booking['totalPrice'] ?? 0, isTotal: true),
+                    _priceRow('Total Amount', booking.fare ?? 0, isTotal: true),
                     
                     const SizedBox(height: 48),
                   ],

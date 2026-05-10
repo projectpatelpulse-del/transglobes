@@ -5,6 +5,8 @@ import '../core/theme.dart';
 import '../services/ride_service.dart';
 import '../widgets/leaflet_map.dart';
 import 'searching_ride_screen.dart';
+import '../services/rest_api_repository.dart';
+
 
 class BusBookingScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? pickup;
@@ -122,39 +124,55 @@ class _BusBookingScreenState extends ConsumerState<BusBookingScreen> {
     });
 
     try {
-      final ride = await ref.read(rideServiceProvider).createRideRequest(
-        locations: {
-          'pickup': pickup,
-          'dropoff': dropoff,
+      final repo = ref.read(restApiRepositoryProvider);
+      final response = await repo.createBooking({
+        'type': 'shuttle',
+        'pickupLocation': {
+          'title': pickup['name'] ?? pickup['title'] ?? 'Pickup',
+          'address': pickup['address'] ?? pickup['name'],
+          'latitude': pickup['lat'],
+          'longitude': pickup['lng'],
         },
-        rideMode: 'bus',
-        fare: fare,
-        distance: '${distance.toStringAsFixed(1)} km',
-        paymentMode: 'cash',
-        vehicleType: 'bus',
-      );
+        'dropLocation': {
+          'title': dropoff['name'] ?? dropoff['title'] ?? 'Dropoff',
+          'address': dropoff['address'] ?? dropoff['name'],
+          'latitude': dropoff['lat'],
+          'longitude': dropoff['lng'],
+        },
+        'vehicleType': 'bus',
+        'fare': fare,
+        'distance': distance,
+        'paymentMethod': 'cash',
+        'shuttleRouteId': route['title'], // Using title as ID for now
+      });
 
       if (!mounted) return;
 
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => SearchingRideScreen(
-            pickup: pickup,
-            dropoff: dropoff,
-            distance: '${distance.toStringAsFixed(1)} km',
-            rideMode: route['title'].toString(),
-            price: '₹${fare.toStringAsFixed(0)}',
-            otp: ride.otp,
-            rideId: ride.id,
-            vehicle: {
-              'name': route['title'],
-              'type': 'Bus',
-              'price': fare,
-            },
+      if (response.success && response.data != null) {
+        final booking = response.data!;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => SearchingRideScreen(
+              pickup: pickup,
+              dropoff: dropoff,
+              distance: '${distance.toStringAsFixed(1)} km',
+              rideMode: route['title'].toString(),
+              price: '₹${fare.toStringAsFixed(0)}',
+              otp: null,
+              rideId: booking.bookingId,
+              vehicle: {
+                'name': route['title'],
+                'type': 'Bus',
+                'price': fare,
+              },
+            ),
           ),
-        ),
-      );
+        );
+      } else {
+        throw Exception(response.message ?? 'Failed to book shuttle');
+      }
+
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

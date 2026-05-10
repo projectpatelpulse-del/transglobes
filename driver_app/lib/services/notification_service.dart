@@ -74,7 +74,7 @@ class NotificationService {
     try {
       final idToken = await user.getIdToken();
       final response = await http.post(
-        Uri.parse('${AppConfig.apiBaseUrl}/api/driver/fcm-token'),
+        Uri.parse('${AppConfig.apiBaseUrl}/driver/fcm-token'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $idToken',

@@ -3,6 +3,19 @@ const router = express.Router();
 const { verifyToken } = require('../middlewares/authMiddleware');
 const { requireSupervisorOrAdmin } = require('../middlewares/rbacMiddleware');
 const ctrl = require('../controllers/supervisorApiController');
+const authCtrl = require('../controllers/supervisorAuthController'); //  add this one
+
+// ─── Public Auth Routes (NO token needed) ────────────────────────────────────
+router.post('/auth/register', authCtrl.register);
+router.post('/auth/login',    authCtrl.login);
+
+// ─── Protected Auth Routes (token needed) ────────────────────────────────────
+router.get ('/auth/me',              verifyToken, authCtrl.getMe);
+router.post('/auth/logout',          verifyToken, authCtrl.logout);
+router.put ('/auth/change-password', verifyToken, authCtrl.changePassword);
+
+
+// ─── Existing Supervisor Panel Routes ────────────────────────────────────────
 
 router.use(verifyToken, requireSupervisorOrAdmin);
 router.get('/queue', ctrl.queue);

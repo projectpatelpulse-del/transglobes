@@ -3,22 +3,22 @@ import 'package:flutter/foundation.dart';
 class AppConfig {
   static const String appName = 'Transglobal';
 
-  static const String _localBackendUrl = 'http://localhost:8082';
+  // static const String _localBackendUrl = 'http://localhost:8082';
   static const String _defaultBackendUrl =
       'https://api.transgloble.com';
   static const String _overrideApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: '',
+    defaultValue: 'https://api.transgloble.com',
   );
 
-  static bool get _isLocalhostWeb {
-    if (!kIsWeb) return false;
-    final host = Uri.base.host.toLowerCase();
-    return host == 'localhost' ||
-        host == '127.0.0.1' ||
-        host == '0.0.0.0' ||
-        host == '::1';
-  }
+  // static bool get _isLocalhostWeb {
+  //   if (!kIsWeb) return false;
+  //   final host = Uri.base.host.toLowerCase();
+  //   return host == 'localhost' ||
+  //       host == '127.0.0.1' ||
+  //       host == '0.0.0.0' ||
+  //       host == '::1';
+  // }
 
   /// VPS: Transglobe nginx vhost on :8085 (`/api/` → Node :8080).
   static const String _vpsBackendUrl = 'http://72.61.172.182:8085';
@@ -31,19 +31,18 @@ class AppConfig {
   }
 
   static String get apiBaseUrl {
+    String url;
     if (_overrideApiBaseUrl.isNotEmpty) {
-      return _overrideApiBaseUrl;
+      url = _overrideApiBaseUrl;
+    } else if (_isVpsWeb) {
+      url = _vpsBackendUrl;
+    } else {
+      url = _defaultBackendUrl;
     }
 
-    if (_isVpsWeb) {
-      return _vpsBackendUrl;
-    }
-
-    if (_isLocalhostWeb) {
-      return _localBackendUrl;
-    }
-
-    return _defaultBackendUrl;
+    if (url.endsWith('/api')) return url;
+    if (url.endsWith('/api/')) return url.substring(0, url.length - 1);
+    return url.endsWith('/') ? '${url}api' : '$url/api';
   }
 
 

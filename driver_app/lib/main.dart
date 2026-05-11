@@ -17,13 +17,11 @@ void main() async {
   await dotenv.load(fileName: "assets/.env");
 
   try {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-    }
-  } on UnsupportedError catch (e) {
-    debugPrint('[FIREBASE] Skipping init on this platform: $e');
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    debugPrint('[FIREBASE] Initialization info: $e');
   }
 
   runApp(const ProviderScope(child: DriverApp()));

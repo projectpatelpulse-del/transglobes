@@ -11,7 +11,7 @@ final socketServiceProvider = Provider<SocketService>((ref) {
 
 String _resolveSocketBaseUrl() {
   const String prodUrl = 'https://api.transgloble.com';
-  const String localUrl = 'http://localhost:8082';
+  // const String localUrl = 'http://localhost:8082';
 
   if (isVpsDeployedWeb) {
     return kVpsApiOrigin;
@@ -23,7 +23,7 @@ String _resolveSocketBaseUrl() {
         host == '127.0.0.1' ||
         host == '0.0.0.0' ||
         host == '::1') {
-      return localUrl;
+      return prodUrl;
     }
   }
 

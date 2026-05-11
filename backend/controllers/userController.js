@@ -1,5 +1,95 @@
 const User = require('../models/User');
 const Location = require('../models/Location');
+const jwt = require('jsonwebtoken');
+
+// Register a new user with email/password
+exports.register = async (req, res) => {
+    try {
+        const { name, email, mobileNumber, password } = req.body;
+
+        if (!email || !password || !mobileNumber) {
+            return res.status(400).json({ success: false, message: 'Email, phone, and password are required' });
+        }
+
+        // Check if user exists
+        const existingUser = await User.findOne({ $or: [{ email }, { mobileNumber }] });
+        if (existingUser) {
+            return res.status(400).json({ success: false, message: 'User already exists with this email or phone' });
+        }
+
+        const user = new User({
+            name,
+            email,
+            mobileNumber,
+            password
+        });
+
+        await user.save();
+
+        const token = jwt.sign(
+            { id: user._id, role: user.role },
+            process.env.JWT_SECRET || 'your_default_jwt_secret',
+            { expiresIn: '7d' }
+        );
+
+        res.status(201).json({
+            success: true,
+            token,
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                mobileNumber: user.mobileNumber
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Registration failed', error: error.message });
+    }
+};
+
+// Login user with email/password
+exports.login = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        if (!email || !password) {
+            return res.status(400).json({ success: false, message: 'Email and password are required' });
+        }
+
+        // Find user and include password for comparison
+        const user = await User.findOne({ email }).select('+password');
+        if (!user || !user.password) {
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        const isMatch = await user.comparePassword(password);
+        if (!isMatch) {
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        const token = jwt.sign(
+            { id: user._id, role: user.role },
+            process.env.JWT_SECRET || 'your_default_jwt_secret',
+            { expiresIn: '7d' }
+        );
+
+        user.lastLoginAt = Date.now();
+        await user.save();
+
+        res.status(200).json({
+            success: true,
+            token,
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                mobileNumber: user.mobileNumber
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Login failed', error: error.message });
+    }
+};
 
 // Save specific location (Home, Office, Pin, etc.)
 exports.saveSavedLocation = async (req, res) => {

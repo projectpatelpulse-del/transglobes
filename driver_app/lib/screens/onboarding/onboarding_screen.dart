@@ -363,6 +363,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
           TextButton.icon(
             onPressed: () async {
               await ref.read(authServiceProvider).signOut();
+              if (context.mounted) {
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  AppRouter.auth,
+                  (route) => false,
+                );
+              }
             },
             icon: const Icon(Icons.logout, color: Colors.white70, size: 20),
             label: const Text('Logout', style: TextStyle(color: Colors.white70)),

@@ -9,12 +9,13 @@ import '../../../core/network/api_interceptor.dart';
 
 String _resolveAdminAuthBaseUrl() {
   const String prodUrl = 'https://api.transgloble.com/api/admin/';
-  const String localUrl = 'http://localhost:8082/api/admin/';
+  // const String localUrl = 'http://localhost:8082/api/admin/';
 
   if (isVpsDeployedWeb) {
     return '$kVpsApiOrigin/api/admin/';
   }
 
+  /*
   if (kIsWeb) {
     final host = Uri.base.host.toLowerCase();
     if (host == 'localhost' ||
@@ -24,6 +25,7 @@ String _resolveAdminAuthBaseUrl() {
       return localUrl;
     }
   }
+  */
 
   return prodUrl;
 }

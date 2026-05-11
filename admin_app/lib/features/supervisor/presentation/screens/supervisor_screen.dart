@@ -500,12 +500,13 @@ class _SupervisorBookingDetailState
     extends ConsumerState<SupervisorBookingDetailScreen> {
   static String get _fallbackApiBase {
     const String prodUrl = 'https://api.transgloble.com/api';
-    const String localUrl = 'http://localhost:8082/api';
+    // const String localUrl = 'http://localhost:8082/api';
 
     if (isVpsDeployedWeb) {
       return '$kVpsApiOrigin/api';
     }
 
+    /*
     if (kIsWeb) {
       final host = Uri.base.host.toLowerCase();
       if (host == 'localhost' ||
@@ -515,6 +516,7 @@ class _SupervisorBookingDetailState
         return localUrl;
       }
     }
+    */
 
     return prodUrl;
   }

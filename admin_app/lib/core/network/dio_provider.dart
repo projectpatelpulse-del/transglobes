@@ -7,13 +7,13 @@ import 'deploy_hosts.dart';
 
 String _resolveAdminApiBaseUrl() {
   const String prodUrl = 'https://api.transgloble.com/api/';
-  const String localUrl = 'http://localhost:8082/api/';
+  // const String localUrl = 'http://localhost:8082/api/';
 
   if (isVpsDeployedWeb) {
     return '$kVpsApiOrigin/api/';
   }
 
-  return localUrl; // For local development on web/mobile
+  return prodUrl; // For local development on web/mobile
 }
 
 final dioProvider = Provider<Dio>((ref) {

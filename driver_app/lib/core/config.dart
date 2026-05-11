@@ -37,12 +37,17 @@ class AppConfig {
     String url;
     if (_overrideApiBaseUrl.isNotEmpty) {
       url = _overrideApiBaseUrl;
-    } else if (_isVpsWeb) {
-      url = _vpsBackendUrl;
-    } else if (_isLocalhostWeb) {
-      url = _localBackendUrl;
     } else {
-      url = dotenv.env['API_BASE_URL'] ?? _defaultBackendUrl;
+      final envUrl = dotenv.env['API_BASE_URL'];
+      if (envUrl != null && envUrl.isNotEmpty) {
+        url = envUrl;
+      } else if (_isVpsWeb) {
+        url = _vpsBackendUrl;
+      } else if (_isLocalhostWeb) {
+        url = _localBackendUrl;
+      } else {
+        url = _defaultBackendUrl;
+      }
     }
 
     if (url.endsWith('/api')) return url;

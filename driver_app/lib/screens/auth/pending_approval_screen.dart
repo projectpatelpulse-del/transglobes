@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/app_router.dart';
 import '../../core/theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/driver_service.dart';
@@ -88,6 +89,13 @@ class PendingApprovalScreen extends ConsumerWidget {
                 child: OutlinedButton.icon(
                   onPressed: () async {
                     await ref.read(authServiceProvider).signOut();
+                    if (context.mounted) {
+                      Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        AppRouter.auth,
+                        (route) => false,
+                      );
+                    }
                   },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white70,

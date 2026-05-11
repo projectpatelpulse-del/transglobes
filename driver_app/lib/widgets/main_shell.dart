@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/app_router.dart';
 import '../core/theme.dart';
 import '../providers/notification_provider.dart';
 import '../services/driver_service.dart';
@@ -36,7 +37,7 @@ class MainShell extends ConsumerWidget {
     
     return driverProfileAsync.when(
       data: (driverProfile) {
-        if (driverProfile == null) return _buildProfileNotLoaded(ref);
+        if (driverProfile == null) return _buildProfileNotLoaded(context, ref);
         
         // If driver is not approved yet, show pending screen
         if (driverProfile.status == 'pending' || !driverProfile.isApproved) {
@@ -129,7 +130,12 @@ class MainShell extends ConsumerWidget {
           actions: [
             IconButton(
               icon: const Icon(Icons.logout, color: Colors.white70),
-              onPressed: () => ref.read(authServiceProvider).signOut(),
+              onPressed: () async {
+                await ref.read(authServiceProvider).signOut();
+                if (context.mounted) {
+                  Navigator.pushNamedAndRemoveUntil(context, AppRouter.auth, (r) => false);
+                }
+              },
             ),
           ],
         ),
@@ -143,7 +149,12 @@ class MainShell extends ConsumerWidget {
           actions: [
             IconButton(
               icon: const Icon(Icons.logout, color: Colors.white70),
-              onPressed: () => ref.read(authServiceProvider).signOut(),
+              onPressed: () async {
+                await ref.read(authServiceProvider).signOut();
+                if (context.mounted) {
+                  Navigator.pushNamedAndRemoveUntil(context, AppRouter.auth, (r) => false);
+                }
+              },
             ),
           ],
         ),
@@ -220,7 +231,7 @@ class MainShell extends ConsumerWidget {
     );
   }
 
-  Widget _buildProfileNotLoaded(WidgetRef ref) {
+  Widget _buildProfileNotLoaded(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
       body: Center(
@@ -266,7 +277,12 @@ class MainShell extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () => ref.read(authServiceProvider).signOut(),
+                  onPressed: () async {
+                    await ref.read(authServiceProvider).signOut();
+                    if (context.mounted) {
+                      Navigator.pushNamedAndRemoveUntil(context, AppRouter.auth, (r) => false);
+                    }
+                  },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white54,
                     side: const BorderSide(color: Colors.white24),

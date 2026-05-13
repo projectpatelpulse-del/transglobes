@@ -3,21 +3,24 @@ const router = express.Router();
 const { verifyToken } = require('../middlewares/authMiddleware');
 const { requireSupervisorOrAdmin } = require('../middlewares/rbacMiddleware');
 const ctrl = require('../controllers/supervisorApiController');
-const authCtrl = require('../controllers/supervisorAuthController'); //  add this one
+const authCtrl = require('../controllers/supervisorAuthController');
 
-// ─── Public Auth Routes (NO token needed) ────────────────────────────────────
+// ─── PUBLIC ROUTES (No Token Required) ───────────────────────────────────────
+// Inhe hamesha top par rakhein taaki global middleware inhe affect na kare
 router.post('/auth/register', authCtrl.register);
 router.post('/auth/login',    authCtrl.login);
 
-// ─── Protected Auth Routes (token needed) ────────────────────────────────────
-router.get ('/auth/me',              verifyToken, authCtrl.getMe);
-router.post('/auth/logout',          verifyToken, authCtrl.logout);
-router.put ('/auth/change-password', verifyToken, authCtrl.changePassword);
+// ─── PROTECTED ROUTES (Token Required) ───────────────────────────────────────
+// Iske niche ke saare routes verifyToken aur Role check se pass honge
+router.use(verifyToken);
 
+router.get ('/auth/me',              authCtrl.getMe);
+router.post('/auth/logout',          authCtrl.logout);
+router.put ('/auth/change-password', authCtrl.changePassword);
 
-// ─── Existing Supervisor Panel Routes ────────────────────────────────────────
+// ─── OPERATIONAL ROUTES (Supervisor/Admin Only) ──────────────────────────────
+router.use(requireSupervisorOrAdmin);
 
-router.use(verifyToken, requireSupervisorOrAdmin);
 router.get('/queue', ctrl.queue);
 router.post('/queue/:bookingId/claim', ctrl.claimBooking);
 router.post('/roadmap', ctrl.createRoadmap);

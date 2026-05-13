@@ -269,11 +269,9 @@ class _LoginPageState extends State<LoginPage> {
                                       ),
                                     ),
                                   ),
-                            label: const Flexible(
-                              child: Text(
-                                'Continue with Google',
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                            label: const Text(
+                              'Continue with Google',
+                              overflow: TextOverflow.ellipsis,
                             ),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),

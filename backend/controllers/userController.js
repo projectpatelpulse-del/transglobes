@@ -322,6 +322,14 @@ exports.getDriverDetailsForUser = async (req, res) => {
                 message: 'Booking not found.'
             });
         }
+        
+        // Verify user owns this booking
+        if (ride.userId.toString() !== userId) {
+            return res.status(403).json({
+                success: false,
+                message: 'Unauthorized access to this booking.'
+            });
+        }
 
         // Check if driver has accepted yet
         if (ride.status === 'pending' || ride.status === 'cancelled' || ride.status === 'rejected') {

@@ -3,24 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
+import '../models/corporate_auth_provider.dart';
+import '../models/corporate_data_provider.dart';
 import 'login_page.dart';
 
-class ProfileProvider with ChangeNotifier {
-  String companyName = 'Transglobe Logistics';
-  String enterpriseId = 'TG_9921';
-  String tier = 'Platinum';
-  String email = 'admin@transglobe.log';
-  String phone = '+91 98765 43210';
-  String address = 'Logistics Hub, Mumbai, IN';
-
-  void updateProfile({String? name, String? mail, String? p, String? addr}) {
-    if (name != null) companyName = name;
-    if (mail != null) email = mail;
-    if (p != null) phone = p;
-    if (addr != null) address = addr;
-    notifyListeners();
-  }
-}
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -39,11 +25,11 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    final p = Provider.of<ProfileProvider>(context, listen: false);
-    _nameController = TextEditingController(text: p.companyName);
-    _emailController = TextEditingController(text: p.email);
-    _phoneController = TextEditingController(text: p.phone);
-    _addressController = TextEditingController(text: p.address);
+    final p = Provider.of<CorporateAuthProvider>(context, listen: false).account;
+    _nameController = TextEditingController(text: p?.companyName ?? '');
+    _emailController = TextEditingController(text: p?.email ?? '');
+    _phoneController = TextEditingController(text: p?.contactPhone ?? '');
+    _addressController = TextEditingController(text: p?.address ?? '');
   }
 
   @override
@@ -55,22 +41,36 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  void _toggleEdit() {
+  void _toggleEdit() async {
     if (_isEditing) {
-      Provider.of<ProfileProvider>(context, listen: false).updateProfile(
-        name: _nameController.text,
-        mail: _emailController.text,
-        p: _phoneController.text,
-        addr: _addressController.text,
+      final auth = Provider.of<CorporateAuthProvider>(context, listen: false);
+      final corporateData = Provider.of<CorporateDataProvider>(context, listen: false);
+      
+      final success = await corporateData.updateProfile(
+        auth.token!,
+        {
+          'company_name': _nameController.text,
+          'contact_email': _emailController.text,
+          'phone': _phoneController.text,
+        },
       );
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile Updated Successfully')));
+
+      if (success) {
+        // Refresh profile or update local state
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile Updated Successfully')));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Update Failed: ${corporateData.error}')));
+      }
     }
     setState(() => _isEditing = !_isEditing);
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = Provider.of<ProfileProvider>(context);
+    final p = Provider.of<CorporateAuthProvider>(context).account;
+    if (p == null) return const Center(child: CircularProgressIndicator());
     return Scaffold(
       backgroundColor: AppTheme.bgLow,
       appBar: AppBar(
@@ -120,7 +120,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildProfileHeader(ProfileProvider p) {
+  Widget _buildProfileHeader(CorporateAccount p) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(32),
@@ -145,14 +145,14 @@ class _ProfilePageState extends State<ProfilePage> {
             )
           else
             Text(p.companyName, style: GoogleFonts.outfit(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-          Text(p.enterpriseId, style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 13, letterSpacing: 1)),
+          Text(p.id, style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 13, letterSpacing: 1)),
           const SizedBox(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _buildQuickStat('TIER', p.tier),
+              _buildQuickStat('TIER', 'Platinum'),
               const SizedBox(width: 48),
-              _buildQuickStat('LICENSE', 'ACTIVE'),
+              _buildQuickStat('STATUS', p.status.toUpperCase()),
             ],
           ),
         ],
@@ -169,10 +169,10 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildInfoSection(ProfileProvider p) {
+  Widget _buildInfoSection(CorporateAccount p) {
     return _buildActionSection('COMPANY DETAILS', [
       _buildActionEditableItem(LucideIcons.mail, 'Official Email', _emailController, p.email),
-      _buildActionEditableItem(LucideIcons.phone, 'Contact Number', _phoneController, p.phone),
+      _buildActionEditableItem(LucideIcons.phone, 'Contact Number', _phoneController, p.contactPhone),
       _buildActionEditableItem(LucideIcons.mapPin, 'Office Address', _addressController, p.address),
     ]);
   }

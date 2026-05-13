@@ -128,6 +128,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 24),
                     Text(
                       'Transglobe Panel',
+                      textAlign: TextAlign.center,
                       style: GoogleFonts.outfit(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
@@ -138,6 +139,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 8),
                     Text(
                       'Precision Logistics for Enterprise',
+                      textAlign: TextAlign.center,
                       style: GoogleFonts.outfit(
                         fontSize: 16,
                         color: Colors.white.withValues(alpha: 0.6),
@@ -145,8 +147,9 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 48),
                     Container(
+                      width: double.infinity,
                       constraints: const BoxConstraints(maxWidth: 460),
-                      padding: const EdgeInsets.all(40),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
                       decoration: BoxDecoration(
                         color: AppTheme.surfaceWhite,
                         borderRadius: BorderRadius.circular(24),
@@ -248,12 +251,30 @@ class _LoginPageState extends State<LoginPage> {
                                     height: 18,
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2))
-                                : Image.network(
-                                    'https://www.google.com/favicon.ico',
+                                : Container(
                                     width: 18,
                                     height: 18,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.red,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Center(
+                                      child: Text(
+                                        'G',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                            label: const Text('Continue with Google'),
+                            label: const Flexible(
+                              child: Text(
+                                'Continue with Google',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               side: BorderSide(color: Colors.grey.shade300),

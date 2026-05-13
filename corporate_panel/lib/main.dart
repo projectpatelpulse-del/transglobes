@@ -7,35 +7,39 @@ import 'package:firebase_core/firebase_core.dart';
 import 'theme/app_theme.dart';
 import 'models/logistics_provider.dart';
 import 'models/corporate_auth_provider.dart';
+import 'models/corporate_data_provider.dart';
 import 'pages/login_page.dart';
 import 'firebase_options.dart';
 import 'pages/dashboard_page.dart';
 
 import 'pages/profile_page.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-  };
-  PlatformDispatcher.instance.onError = (error, stack) {
-    debugPrint('Uncaught zone error: $error');
-    debugPrintStack(stackTrace: stack);
-    return true; // handled
-  };
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+    };
+    
+    PlatformDispatcher.instance.onError = (error, stack) {
+      debugPrint('Uncaught zone error: $error');
+      debugPrintStack(stackTrace: stack);
+      return true;
+    };
 
-  await runZonedGuarded(() async {
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
     } catch (_) {}
+    
     runApp(
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (context) => LogisticsProvider()),
           ChangeNotifierProvider(create: (context) => CorporateAuthProvider()),
-          ChangeNotifierProvider(create: (context) => ProfileProvider()),
+          ChangeNotifierProvider(create: (context) => CorporateDataProvider()),
         ],
         child: const CorporatePanelApp(),
       ),

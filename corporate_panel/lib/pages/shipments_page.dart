@@ -17,6 +17,8 @@ class ShipmentsPage extends StatefulWidget {
 
 class _ShipmentsPageState extends State<ShipmentsPage> {
   bool _loaded = false;
+  String _selectedStatus = 'all';
+  int _currentPage = 1;
 
   String _shortBookingId(String id, [int length = 8]) {
     final normalized = id.trim();
@@ -30,6 +32,10 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
     super.didChangeDependencies();
     if (_loaded) return;
     _loaded = true;
+    _fetchBookings();
+  }
+
+  void _fetchBookings() {
     final authProvider =
         Provider.of<CorporateAuthProvider>(context, listen: false);
     final token = authProvider.token;
@@ -37,9 +43,30 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
       Future.microtask(() {
         if (!mounted) return;
         Provider.of<LogisticsProvider>(context, listen: false)
-            .fetchCorporateBookings(token);
+            .fetchCorporateBookings(token, status: _selectedStatus == 'all' ? null : _selectedStatus, page: _currentPage);
       });
     }
+  }
+
+  Widget _buildStatusFilter() {
+    return DropdownButton<String>(
+      value: _selectedStatus,
+      items: ['all', 'completed', 'pending', 'cancelled'].map((String value) {
+        return DropdownMenuItem<String>(
+          value: value,
+          child: Text(value.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+        );
+      }).toList(),
+      onChanged: (val) {
+        if (val != null) {
+          setState(() {
+            _selectedStatus = val;
+            _currentPage = 1;
+          });
+          _fetchBookings();
+        }
+      },
+    );
   }
 
   @override
@@ -60,14 +87,10 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.primaryBlue,
         actions: [
+          _buildStatusFilter(),
           IconButton(
             onPressed: () {
-              final token =
-                  Provider.of<CorporateAuthProvider>(context, listen: false)
-                      .token;
-              if (token != null) {
-                provider.fetchCorporateBookings(token);
-              }
+              _fetchBookings();
             },
             icon: const Icon(Icons.refresh),
           ),

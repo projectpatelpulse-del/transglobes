@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../models/corporate_data_provider.dart';
 import '../theme/app_theme.dart';
 import '../models/corporate_auth_provider.dart';
 import '../models/logistics_provider.dart';
@@ -14,6 +15,9 @@ import 'profile_page.dart';
 import 'billing_page.dart';
 import 'support_page.dart';
 import 'login_page.dart';
+import 'employees_page.dart';
+import 'bulk_booking_page.dart';
+import 'available_drivers_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -24,6 +28,18 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = Provider.of<CorporateAuthProvider>(context, listen: false);
+      if (auth.token != null) {
+        Provider.of<CorporateDataProvider>(context, listen: false)
+            .fetchDashboard(auth.token!);
+      }
+    });
+  }
 
   void _onTabChange(int index) {
     setState(() => _selectedIndex = index);
@@ -37,6 +53,10 @@ class _DashboardPageState extends State<DashboardPage> {
       const SizedBox.shrink(), // Placeholder for center button
       const TrackingPage(),
       const ProfilePage(),
+      const EmployeesPage(),
+      const BulkBookingPage(),
+      const AvailableDriversPage(),
+      const BillingPage(),
     ];
 
     final screenWidth = MediaQuery.of(context).size.width;
@@ -204,6 +224,14 @@ class _DashboardPageState extends State<DashboardPage> {
             () => setState(() => _selectedIndex = 3)),
         _buildDrawerItem(LucideIcons.user, 'Profile', _selectedIndex == 4,
             () => setState(() => _selectedIndex = 4)),
+        _buildDrawerItem(LucideIcons.users, 'Employees', _selectedIndex == 5,
+            () => setState(() => _selectedIndex = 5)),
+        _buildDrawerItem(LucideIcons.fileSpreadsheet, 'Bulk Booking', _selectedIndex == 6,
+            () => setState(() => _selectedIndex = 6)),
+        _buildDrawerItem(LucideIcons.navigation, 'Available Drivers', _selectedIndex == 7,
+            () => setState(() => _selectedIndex = 7)),
+        _buildDrawerItem(LucideIcons.fileText, 'Billing', _selectedIndex == 8,
+            () => setState(() => _selectedIndex = 8)),
         const Spacer(),
         const Divider(color: Colors.white10),
         _buildDrawerItem(LucideIcons.settings, 'Settings', false, () {
@@ -252,7 +280,9 @@ class _HomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<LogisticsProvider>(context);
+    final corporateData = Provider.of<CorporateDataProvider>(context);
     final requests = provider.requests;
+    final stats = corporateData.stats;
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth > 900;
 
@@ -282,7 +312,9 @@ class _HomeView extends StatelessWidget {
                       const SizedBox(height: 48),
                       _SectionLabel('ANALYTICS SUMMARY'),
                       const SizedBox(height: 20),
-                      _AnalyticsRow(requests: requests, isDesktop: isDesktop),
+                      corporateData.isLoading 
+                        ? const Center(child: CircularProgressIndicator())
+                        : _AnalyticsRow(stats: stats, isDesktop: isDesktop),
                       const SizedBox(height: 48),
                       _SectionLabel('LATEST ACTIVITY'),
                       const SizedBox(height: 20),
@@ -592,12 +624,14 @@ class _ActionCard extends StatelessWidget {
 }
 
 class _AnalyticsRow extends StatelessWidget {
-  final List<LogisticsRequest> requests;
+  final CorporateDashboardStats? stats;
   final bool isDesktop;
-  const _AnalyticsRow({required this.requests, required this.isDesktop});
+  const _AnalyticsRow({required this.stats, required this.isDesktop});
 
   @override
   Widget build(BuildContext context) {
+    if (stats == null) return const SizedBox.shrink();
+    
     final screenWidth = MediaQuery.of(context).size.width;
     int count = isDesktop ? (screenWidth > 1400 ? 4 : 3) : 2;
     double spacing = isDesktop ? 24 : 16;
@@ -610,32 +644,29 @@ class _AnalyticsRow extends StatelessWidget {
         runSpacing: spacing,
         children: [
           _StatCard(
-              label: 'Total Orders',
-              value: requests.length.toString(),
+              label: 'Total Bookings',
+              value: stats!.totalBookings.toString(),
               icon: LucideIcons.package2,
               color: AppTheme.electricBlue,
               width: cardWidth),
           _StatCard(
-              label: 'Success Rate',
-              value: '98.4%',
-              icon: LucideIcons.activity,
+              label: 'Active Employees',
+              value: stats!.activeEmployees.toString(),
+              icon: LucideIcons.users,
               color: Colors.green,
               width: cardWidth),
-          if (isDesktop) ...[
-            _StatCard(
-                label: 'Fleet Status',
-                value: 'Optimal',
-                icon: LucideIcons.shieldCheck,
-                color: Colors.teal,
-                width: cardWidth),
-            if (screenWidth > 1400)
-              _StatCard(
-                  label: 'Active GPS',
-                  value: '24/30',
-                  icon: LucideIcons.navigation,
-                  color: AppTheme.accentOrange,
-                  width: cardWidth),
-          ],
+          _StatCard(
+              label: 'Credit Used',
+              value: '₹${stats!.creditUsed.toStringAsFixed(0)}',
+              icon: LucideIcons.creditCard,
+              color: Colors.teal,
+              width: cardWidth),
+          _StatCard(
+              label: 'Pending Invoices',
+              value: stats!.pendingInvoices.toString(),
+              icon: LucideIcons.fileText,
+              color: AppTheme.accentOrange,
+              width: cardWidth),
         ],
       );
     });

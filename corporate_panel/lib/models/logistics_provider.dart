@@ -462,13 +462,17 @@ class LogisticsProvider with ChangeNotifier {
     }
   }
 
-  Future<void> fetchCorporateBookings(String token) async {
+  Future<void> fetchCorporateBookings(String token, {String? status, int? page, int limit = 20}) async {
     _isLoading = true;
     notifyListeners();
 
     try {
+      String url = '$baseUrl/api/corporate/bookings?limit=$limit';
+      if (status != null) url += '&status=$status';
+      if (page != null) url += '&page=$page';
+
       final corporateResponse = await http.get(
-        Uri.parse('$baseUrl/api/corporate/bookings'),
+        Uri.parse(url),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
@@ -486,14 +490,17 @@ class LogisticsProvider with ChangeNotifier {
           : corporateResponse;
 
       final data = json.decode(response.body) as Map<String, dynamic>;
-      if (response.statusCode == 200 && data['success'] == true) {
-        final bookings = (data['data'] as List? ?? const [])
-            .map((item) =>
-                _requestFromBooking(Map<String, dynamic>.from(item as Map)))
-            .toList();
-        _requests
-          ..clear()
-          ..addAll(bookings);
+      if (response.statusCode == 200) {
+        final List? rawBookings = data['bookings'] ?? data['data'];
+        if (rawBookings != null) {
+          final bookings = rawBookings
+              .map((item) =>
+                  _requestFromBooking(Map<String, dynamic>.from(item as Map)))
+              .toList();
+          _requests
+            ..clear()
+            ..addAll(bookings);
+        }
       }
     } catch (e) {
       debugPrint("❌ Fetch Corporate Bookings Error: $e");

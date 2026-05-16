@@ -30,7 +30,7 @@ router.post('/profile/change-password', adminSignupController.changePassword);
 
 
 // Driver management
-router.get('/drivers', requireStrictAdmin, adminController.getAllDrivers);
+router.get('/drivers', requireSupervisorRole, adminController.getAllDrivers);
 router.post('/drivers/:driverId/approve', requireStrictAdmin, (req, res, next) => {
   req.body.status = 'active';
   return adminController.updateDriverStatus(req, res, next);
@@ -44,7 +44,7 @@ router.put('/drivers/:driverId/warn', requireStrictAdmin, adminController.warnDr
 router.delete('/drivers/:driverId', requireStrictAdmin, adminController.deleteDriver);
 
 // User management
-router.get('/users', requireStrictAdmin, adminController.getAllUsers);
+router.get('/users', requireSupervisorRole, adminController.getAllUsers);
 router.put('/users/:userId', requireStrictAdmin, adminController.updateUserProfile);
 router.post('/users/:userId/suspend', requireStrictAdmin, (req, res, next) => {
   req.body.status = 'suspended';
@@ -54,7 +54,7 @@ router.put('/users/:userId/status', requireStrictAdmin, adminController.updateUs
 router.put('/users/:userId/profile', requireStrictAdmin, adminController.updateUserProfile);
 router.put('/users/:userId/fraud', requireStrictAdmin, adminController.blacklistUser);
 router.delete('/users/:userId', requireStrictAdmin, adminController.deleteUser);
-router.get('/users/:userId/bookings', requireStrictAdmin, adminController.getUserBookings);
+router.get('/users/:userId/bookings', requireSupervisorRole, adminController.getUserBookings);
 
 // Booking management
 router.get('/bookings', requireSupervisorRole, adminController.getAllBookings);
@@ -62,36 +62,37 @@ router.put('/bookings/:bookingId', requireSupervisorRole, adminController.update
 router.put('/bookings/:bookingId/status', requireSupervisorRole, adminController.updateBookingStatus);
 
 // Complaint management
-router.get('/complaints', requireStrictAdmin, adminController.getAllComplaints);
+router.get('/complaints', requireSupervisorRole, adminController.getAllComplaints);
 router.put('/complaints/:complaintId/status', requireStrictAdmin, adminController.updateComplaintStatus);
 
 // Review management
-router.get('/reviews', requireStrictAdmin, adminController.getAllReviews);
+router.get('/reviews', requireSupervisorRole, adminController.getAllReviews);
 
 // Vehicle management
-router.get('/vehicles', requireStrictAdmin, adminController.getAllVehicles);
+router.get('/vehicles', requireSupervisorRole, adminController.getAllVehicles);
 router.post('/vehicles', requireStrictAdmin, adminController.createVehicle);
 router.put('/vehicles/:vehicleId/status', requireStrictAdmin, adminController.updateVehicleStatus);
+router.put('/vehicles/:vehicleId', requireStrictAdmin, adminController.updateVehicle);
 
 // Service Categories
 router.post('/categories', requireStrictAdmin, adminController.createServiceCategory);
-router.get('/categories', requireStrictAdmin, adminController.getServiceCategories);
+router.get('/categories', requireSupervisorRole, adminController.getServiceCategories);
 
 // Route Management
 router.post('/routes', requireStrictAdmin, adminController.createRoute);
-router.get('/routes', requireStrictAdmin, adminController.getAllRoutes);
+router.get('/routes', requireSupervisorRole, adminController.getAllRoutes);
 
 // Shift Management
 router.post('/shifts', requireStrictAdmin, adminController.createShift);
-router.get('/shifts', requireStrictAdmin, adminController.getAllShifts);
+router.get('/shifts', requireSupervisorRole, adminController.getAllShifts);
 
 // Settlements & Reports
-router.get('/reports/transactions', requireStrictAdmin, adminController.getTransactionReports);
+router.get('/reports/transactions', requireSupervisorRole, adminController.getTransactionReports);
 router.get('/stats', requireSupervisorRole, adminController.getPlatformStats);
 
 // CMS & Notifications
 router.post('/cms', requireStrictAdmin, adminController.updateCMSContent);
-router.get('/cms', requireStrictAdmin, adminController.getCMSContent);
+router.get('/cms', requireSupervisorRole, adminController.getCMSContent);
 router.delete('/cms/:id', requireStrictAdmin, adminController.deleteCMSContent);
 router.post('/notifications/broadcast', requireStrictAdmin, notificationController.broadcast);
 

@@ -75,7 +75,11 @@ class DriverService {
   StreamSubscription<Position>? _positionSub;
 
   DriverService(this._api, this._auth, this._socket, this._repo, this._ref) {
-    _locationRef = FirebaseDatabase.instance.ref("drivers");
+    try {
+      _locationRef = FirebaseDatabase.instance.ref("drivers");
+    } catch (e) {
+      debugPrint('[FIREBASE] Database ref initialization failed: $e');
+    }
   }
 
   String _ridesPath(String suffix) => '/api/rides$suffix';

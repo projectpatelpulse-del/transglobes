@@ -141,6 +141,7 @@ app.use("/api/logistic-goods", logisticGoodRoutes);
 app.use("/api/corporate", corporateRoutes);
 app.use("/api/payment", paymentRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/wallet", paymentRoutes);
 app.use("/api/shuttle", shuttleRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/supervisor", supervisorApiRoutes);
@@ -148,6 +149,10 @@ app.post("/api/ratings", verifyToken, ratingController.submitRating);
 app.get("/api/ratings/booking/:bookingId", ratingController.getBookingRatings);
 app.get("/api/ratings/driver/:driverId", ratingController.getDriverRatings);
 app.get("/api/ratings/user/:userId", ratingController.getUserRatings);
+
+// Bookings & Logistics Routes
+app.use("/api/bookings", logisticsBookingRoutes);
+app.use("/api/booking", logisticsBookingRoutes);
 app.use("/api", logisticsBookingRoutes);
 
 // Catch-all 404 handler for debugging missing routes

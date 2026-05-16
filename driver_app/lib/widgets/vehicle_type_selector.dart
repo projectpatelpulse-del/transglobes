@@ -50,83 +50,76 @@ class _VehicleTypeSelectorState extends ConsumerState<VehicleTypeSelector>
         ],
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: VehicleType.values.map((type) {
           final isSelected = selectedType == type;
-          return GestureDetector(
-            onTap: () {
-              ref.read(vehicleTypeProvider.notifier).select(type);
-              // Also select default sub-vehicle for this type
-              ref
-                  .read(selectedSubVehicleProvider.notifier)
-                  .select(type.subOptions.first.id);
-              _animController.reset();
-              _animController.forward();
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              decoration: BoxDecoration(
-                gradient: isSelected
-                    ? LinearGradient(
-                        colors: [
-                          type.accentColor.withValues(alpha: 0.25),
-                          type.accentColor.withValues(alpha: 0.1),
-                        ],
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(17),
-                border: isSelected
-                    ? Border.all(
-                        color: type.accentColor.withValues(alpha: 0.6),
-                        width: 1.5,
-                      )
-                    : null,
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: type.accentColor.withValues(alpha: 0.2),
-                          blurRadius: 12,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    padding: EdgeInsets.all(isSelected ? 4 : 0),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? type.accentColor.withValues(alpha: 0.2)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
+          return Expanded(
+            child: GestureDetector(
+              onTap: () {
+                ref.read(vehicleTypeProvider.notifier).select(type);
+                // Also select default sub-vehicle for this type
+                ref
+                    .read(selectedSubVehicleProvider.notifier)
+                    .select(type.subOptions.first.id);
+                _animController.reset();
+                _animController.forward();
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                decoration: BoxDecoration(
+                  gradient: isSelected
+                      ? LinearGradient(
+                          colors: [
+                            type.accentColor.withValues(alpha: 0.25),
+                            type.accentColor.withValues(alpha: 0.1),
+                          ],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(17),
+                  border: isSelected
+                      ? Border.all(
+                          color: type.accentColor.withValues(alpha: 0.6),
+                          width: 1.5,
+                        )
+                      : null,
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: type.accentColor.withValues(alpha: 0.2),
+                            blurRadius: 12,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
                       type.icon,
-                      size: isSelected ? 20 : 18,
+                      size: isSelected ? 18 : 16,
                       color: isSelected
                           ? type.accentColor
                           : AppTheme.darkTextSecondary,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 300),
-                    style: TextStyle(
-                      color: isSelected
-                          ? type.accentColor
-                          : AppTheme.darkTextSecondary,
-                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                      fontSize: isSelected ? 14 : 13,
-                      letterSpacing: isSelected ? 0.5 : 0,
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        type.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isSelected
+                              ? type.accentColor
+                              : AppTheme.darkTextSecondary,
+                          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                          fontSize: isSelected ? 13 : 12,
+                        ),
+                      ),
                     ),
-                    child: Text(type.label),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

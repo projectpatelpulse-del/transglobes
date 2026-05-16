@@ -21,13 +21,16 @@ class UserProfileNotifier extends AsyncNotifier<UserModel?> {
       final response = await restRepo.getProfile();
 
       if (response.success && response.data != null) {
-        final userData = response.data!;
+        // The backend returns { user: { ... } }
+        final rawData = response.data!;
+        final userData = rawData['user'] ?? rawData; 
+        
         return UserModel(
           id: userData['id']?.toString() ?? userData['_id']?.toString() ?? '',
           firebaseId: userData['firebaseId']?.toString() ?? userData['uid']?.toString() ?? '',
           name: userData['name']?.toString() ?? '',
           email: userData['email']?.toString() ?? '',
-          phoneNumber: userData['phone']?.toString() ?? '',
+          phoneNumber: userData['phone']?.toString() ?? userData['mobileNumber']?.toString() ?? '',
           profilePic: userData['profilePic']?.toString(),
         );
       }
@@ -50,21 +53,15 @@ class UserProfileNotifier extends AsyncNotifier<UserModel?> {
       return null;
     }
   }
-
-  /// Refreshes the state by manually re-fetching.
   Future<void> refresh() async {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() => _fetchProfile());
   }
 }
-
-/// A global provider for the full user profile.
-final fullUserProfileProvider = AsyncNotifierProvider.autoDispose<UserProfileNotifier, UserModel?>(() {
+final fullUserProfileProvider = AsyncNotifierProvider<UserProfileNotifier, UserModel?>(() {
   return UserProfileNotifier();
 });
-
-/// A compatibility provider for the user's display name.
-final userProfileProvider = Provider.autoDispose<AsyncValue<String>>((ref) {
+final userProfileProvider = Provider<AsyncValue<String>>((ref) {
   final fullProfile = ref.watch(fullUserProfileProvider);
   return fullProfile.whenData((user) => user?.name ?? 'Transglobal User');
 });

@@ -28,4 +28,14 @@ class VehicleRepository {
       return false;
     }
   }
+
+  Future<bool> updateVehicle(String id, Map<String, dynamic> data) async {
+    try {
+      final response = await _dio.put('admin/vehicles/$id', data: data);
+      return response.statusCode == 200;
+    } catch (e) {
+      print('Error updating vehicle: $e');
+      return false;
+    }
+  }
 }

@@ -42,7 +42,9 @@ class FinanceScreen extends ConsumerWidget {
                 Text("Error: $e", style: const TextStyle(color: Colors.white)),
                 const SizedBox(height: 16),
                 ElevatedButton(
-                  onPressed: () => ref.read(revenueAnalyticsControllerProvider.notifier).getRevenue(RevenueAnalyticsRequest(period: 'month')),
+                  onPressed: () => ref
+                      .read(revenueAnalyticsControllerProvider.notifier)
+                      .getRevenue(RevenueAnalyticsRequest(period: 'month')),
                   child: const Text("Retry"),
                 ),
               ],
@@ -55,7 +57,7 @@ class FinanceScreen extends ConsumerWidget {
 
   Widget _buildHeader(BuildContext context, WidgetRef ref) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric( vertical: 12),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: Color(0xFF2D364A), width: 1)),
       ),
@@ -63,24 +65,23 @@ class FinanceScreen extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+
+            icon: const Icon(Icons.menu, color: Colors.white, size: 24),
           ),
           const Text(
             "Financials & Settlements",
             style: TextStyle(
-              fontSize: 18,
+              fontSize: 16,
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
           ),
           IconButton(
-            onPressed: () => ref.read(revenueAnalyticsControllerProvider.notifier).getRevenue(RevenueAnalyticsRequest(period: 'month')),
-            icon: const Icon(
-              Icons.refresh,
-              color: Colors.white,
-              size: 20,
-            ),
+            onPressed: () => ref
+                .read(revenueAnalyticsControllerProvider.notifier)
+                .getRevenue(RevenueAnalyticsRequest(period: 'month')),
+            icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
           ),
         ],
       ),
@@ -92,116 +93,119 @@ class FinanceScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF135BEC).withOpacity(0.1),
-                    border: Border.all(
-                      color: const Color(0xFF135BEC).withOpacity(0.2),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF135BEC).withOpacity(0.1),
+                      border: Border.all(
+                        color: const Color(0xFF135BEC).withOpacity(0.2),
+                      ),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "TOTAL REVENUE",
-                        style: TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "\$${data.totalRevenue.toStringAsFixed(2)}",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.trending_up,
-                            color: Color(0xFF10B981),
-                            size: 14,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "TOTAL REVENUE",
+                          style: TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
                           ),
-                          const SizedBox(width: 4),
-                          const Text(
-                            "+12.4%",
-                            style: TextStyle(
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "\$${data.totalRevenue.toStringAsFixed(2)}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.trending_up,
                               color: Color(0xFF10B981),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                              size: 14,
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(width: 4),
+                            const Text(
+                              "+12.4%",
+                              style: TextStyle(
+                                color: Color(0xFF10B981),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B).withOpacity(0.5),
-                    border: Border.all(color: const Color(0xFF2D364A)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "AVG ORDER VALUE",
-                        style: TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "\$${data.avgOrderValue.toStringAsFixed(2)}",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.schedule,
-                            color: Color(0xFFF59E0B),
-                            size: 14,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E293B).withOpacity(0.5),
+                      border: Border.all(color: const Color(0xFF2D364A)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "AVG ORDER VALUE",
+                          style: TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
                           ),
-                          const SizedBox(width: 4),
-                          const Text(
-                            "24 Active",
-                            style: TextStyle(
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "\$${data.avgOrderValue.toStringAsFixed(2)}",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.schedule,
                               color: Color(0xFFF59E0B),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                              size: 14,
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(width: 4),
+                            const Text(
+                              "24 Active",
+                              style: TextStyle(
+                                color: Color(0xFFF59E0B),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           Container(
@@ -307,7 +311,7 @@ class FinanceScreen extends ConsumerWidget {
                       "\$${data.totalRevenue.toStringAsFixed(2)}",
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 28,
+                        fontSize: 18,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -329,13 +333,19 @@ class FinanceScreen extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.end,
-                children: (data.revenueByService as Map<String, double>).entries.map((entry) {
-                  return _buildChartBar(
-                    entry.key.substring(0, 1).toUpperCase(),
-                    entry.value / (data.totalRevenue > 0 ? data.totalRevenue : 1),
-                    entry.value == (data.revenueByService as Map<String, double>).values.reduce((a, b) => a > b ? a : b),
-                  );
-                }).toList(),
+                children: (data.revenueByService as Map<String, double>).entries
+                    .map((entry) {
+                      return _buildChartBar(
+                        entry.key.substring(0, 1).toUpperCase(),
+                        entry.value /
+                            (data.totalRevenue > 0 ? data.totalRevenue : 1),
+                        entry.value ==
+                            (data.revenueByService as Map<String, double>)
+                                .values
+                                .reduce((a, b) => a > b ? a : b),
+                      );
+                    })
+                    .toList(),
               ),
             ),
           ],

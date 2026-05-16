@@ -207,7 +207,8 @@ const getDriverStatus = async (req, res) => {
         const isRegistered = driver.status !== 'suspended';
         
         // A driver is considered "fully onboarded" (hasDocs: true) if they have essential fields
-        const hasDocs = !!(
+        // OR if they are already active (manual override by admin)
+        const hasDocs = (driver.status === 'active') || !!(
             driver.photo &&
             driver.aadharCard &&
             driver.drivingLicense &&
@@ -309,7 +310,7 @@ const uploadDocuments = async (req, res) => {
                         else resolve(result.url);
                     });
                 }),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('ImageKit Timeout')), 40000))
+                new Promise((_, reject) => setTimeout(() => reject(new Error('ImageKit Timeout')), 60000))
             ]);
         };
 

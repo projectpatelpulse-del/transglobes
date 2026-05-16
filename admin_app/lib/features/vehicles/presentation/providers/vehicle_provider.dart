@@ -15,6 +15,7 @@ final vehiclesProvider = FutureProvider<List<Vehicle>>((ref) async {
 });
 
 enum VehicleFilter { all, cab, truck, bus }
+enum InsuranceFilter { all, valid, expiringSoon, expired }
 
 class VehicleFilterNotifier extends Notifier<VehicleFilter> {
   @override
@@ -70,11 +71,26 @@ final needsInspectionProvider = NotifierProvider<NeedsInspectionNotifier, bool>(
   () => NeedsInspectionNotifier(),
 );
 
+class InsuranceFilterNotifier extends Notifier<InsuranceFilter> {
+  @override
+  InsuranceFilter build() => InsuranceFilter.all;
+
+  void setFilter(InsuranceFilter filter) {
+    state = filter;
+  }
+}
+
+final insuranceFilterProvider =
+    NotifierProvider<InsuranceFilterNotifier, InsuranceFilter>(
+  () => InsuranceFilterNotifier(),
+);
+
 final filteredVehiclesProvider = Provider<List<Vehicle>>((ref) {
   final filter = ref.watch(vehicleFilterProvider);
   final searchQuery = ref.watch(searchQueryProvider).toLowerCase();
   final statusFilter = ref.watch(statusFilterProvider);
   final needsInspection = ref.watch(needsInspectionProvider);
+  final insuranceFilter = ref.watch(insuranceFilterProvider);
   final vehiclesAsyncValue = ref.watch(vehiclesProvider);
 
   return vehiclesAsyncValue.maybeWhen(
@@ -94,17 +110,27 @@ final filteredVehiclesProvider = Provider<List<Vehicle>>((ref) {
             v.name.toLowerCase().contains(searchQuery) ||
             v.plateNumber.toLowerCase().contains(searchQuery) ||
             v.vin.toLowerCase().contains(searchQuery);
+            
         bool statusMatch = statusFilter == null || v.status == statusFilter;
+        
         bool inspectionMatch = !needsInspection || v.needsInspection;
-        bool expiredMatch = statusFilter == VehicleStatus.expired
-            ? v.status == VehicleStatus.expired
-            : true;
+        
+        bool insuranceMatch = true;
+        if (insuranceFilter == InsuranceFilter.expired) {
+          insuranceMatch = v.insuranceExpiry.isBefore(DateTime.now());
+        } else if (insuranceFilter == InsuranceFilter.expiringSoon) {
+          final thirtyDaysFromNow = DateTime.now().add(const Duration(days: 30));
+          insuranceMatch = v.insuranceExpiry.isAfter(DateTime.now()) && 
+                           v.insuranceExpiry.isBefore(thirtyDaysFromNow);
+        } else if (insuranceFilter == InsuranceFilter.valid) {
+          insuranceMatch = v.insuranceExpiry.isAfter(DateTime.now());
+        }
 
         return typeMatch &&
             searchMatch &&
             statusMatch &&
             inspectionMatch &&
-            expiredMatch;
+            insuranceMatch;
       }).toList();
     },
     orElse: () => [],

@@ -9,16 +9,30 @@ const isExplicitDevBypassEnabled = () =>
     process.env.ALLOW_DEV_AUTH_BYPASS === 'true';
 
 // ─── Attach role from DB (User or Driver) ────────────────
-const attachRoleFromDB = async (uid) => {
+const attachRoleFromDB = async (id) => {
     try {
         const User = require('../models/User');
         const Driver = require('../models/Driver');
 
-        const user = await User.findOne({ uid });
-        if (user) return { dbUser: user, role: user.role || 'user', collection: 'user' };
+        // 1. Try to find User by Firebase UID
+        let dbUser = await User.findOne({ uid: id });
+        
+        // 2. Fallback to MongoDB _id if id looks like an ObjectId (24 chars)
+        if (!dbUser && id && id.length === 24) {
+            dbUser = await User.findById(id);
+        }
+        
+        if (dbUser) return { dbUser, role: dbUser.role || 'user', collection: 'user' };
 
-        const driver = await Driver.findOne({ $or: [{ uid }, { firebaseId: uid }] });
-        if (driver) return { dbUser: driver, role: 'driver', collection: 'driver' };
+        // 3. Try to find Driver by Firebase UID/firebaseId
+        let dbDriver = await Driver.findOne({ $or: [{ uid: id }, { firebaseId: id }] });
+        
+        // 4. Fallback to MongoDB _id for Driver
+        if (!dbDriver && id && id.length === 24) {
+            dbDriver = await Driver.findById(id);
+        }
+        
+        if (dbDriver) return { dbUser: dbDriver, role: 'driver', collection: 'driver' };
     } catch (e) {
         console.warn('[AUTH] DB role lookup failed:', e.message);
     }
@@ -163,6 +177,9 @@ const verifyToken = async (req, res, next) => {
             if (dbUser) {
                 req.user.role = role;
                 req.user.dbUser = dbUser;
+                // Ensure id field is consistently available for controllers
+                req.user.id = dbUser._id.toString();
+                if (!req.user.uid) req.user.uid = dbUser.uid || dbUser._id.toString();
             }
             // Fire and forget — don't await
             trackDevice(uid, req, collection).catch(() => {});

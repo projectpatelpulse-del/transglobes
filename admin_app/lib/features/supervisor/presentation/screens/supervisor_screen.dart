@@ -55,52 +55,129 @@ class _SupervisorScreenState extends ConsumerState<SupervisorScreen>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.pageBackground,
-      appBar: AppBar(
-        backgroundColor: AppTheme.topBarBackground,
-        elevation: 0,
-        title: const Text(
-          'Supervisor Panel',
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            fontSize: 34,
+
+@override
+Widget build(BuildContext context) {
+  return Scaffold(
+    backgroundColor: AppTheme.pageBackground,
+
+    appBar: AppBar(
+      backgroundColor: AppTheme.topBarBackground,
+      elevation: 0,
+      leading: MediaQuery.of(context).size.width < 900
+          ? IconButton(
+              icon: const Icon(
+                Icons.menu,
+                color: AppTheme.textPrimaryDark,
+              ),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            )
+          : null,
+      title: Text(
+        'Supervisor Panel',
+        style: TextStyle(
+          fontWeight: FontWeight.w900,
+          fontSize: MediaQuery.of(context).size.width < 600 ? 20 : 34,
+          color: AppTheme.textPrimaryDark,
+        ),
+      ),
+      actions: [
+        IconButton(
+          onPressed: () {
+            ref.invalidate(logisticsBookingsProvider);
+          },
+          icon: const Icon(
+            Icons.refresh,
             color: AppTheme.textPrimaryDark,
           ),
         ),
-        actions: [
-          IconButton(
-            onPressed: () {
-              ref.invalidate(logisticsBookingsProvider);
-            },
-            icon: const Icon(Icons.refresh, color: AppTheme.textPrimaryDark),
+      ],
+      bottom: TabBar(
+        controller: _tabs,
+        indicatorColor: AppTheme.primaryColor,
+        labelColor: AppTheme.primaryColor,
+        unselectedLabelColor: AppTheme.textSecondaryDark,
+        tabs: const [
+          Tab(
+            text: 'PENDING',
+            icon: Icon(Icons.pending_actions, size: 16),
+          ),
+          Tab(
+            text: 'ACTIVE',
+            icon: Icon(Icons.local_shipping, size: 16),
+          ),
+          Tab(
+            text: 'STATS',
+            icon: Icon(Icons.bar_chart, size: 16),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorColor: AppTheme.primaryColor,
-          labelColor: AppTheme.primaryColor,
-          unselectedLabelColor: AppTheme.textSecondaryDark,
-          tabs: const [
-            Tab(text: 'PENDING', icon: Icon(Icons.pending_actions, size: 16)),
-            Tab(text: 'ACTIVE', icon: Icon(Icons.local_shipping, size: 16)),
-            Tab(text: 'STATS', icon: Icon(Icons.bar_chart, size: 16)),
-          ],
-        ),
       ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          _BookingsList(status: LogisticsBookingStatus.pending),
-          const _ActivePipelineBookingsList(),
-          const _SupervisorStats(),
-        ],
-      ),
-    );
-  }
+    ),
+
+    body: TabBarView(
+      controller: _tabs,
+      children: [
+        _BookingsList(status: LogisticsBookingStatus.pending),
+        const _ActivePipelineBookingsList(),
+        const _SupervisorStats(),
+      ],
+    ),
+  );
 }
+  // @override
+  // Widget build(BuildContext context) {
+  //   return Scaffold(
+  //     backgroundColor: AppTheme.pageBackground,
+  //       leading: MediaQuery.of(context).size.width < 900
+  //           ? IconButton(
+  //               icon: const Icon(Icons.menu, color: AppTheme.textPrimaryDark),
+  //               onPressed: () => Scaffold.of(context).openDrawer(),
+  //             )
+  //           : null,
+  //       title: Text(
+  //         'Supervisor Panel',
+  //         style: TextStyle(
+  //           fontWeight: FontWeight.w900,
+  //           fontSize: MediaQuery.of(context).size.width < 600 ? 20 : 34,
+  //           color: AppTheme.textPrimaryDark,
+  //         ),
+  //       ),
+  //       actions: [
+  //         IconButton(
+  //           onPressed: () {
+  //             ref.invalidate(logisticsBookingsProvider);
+  //           },
+  //           icon: const Icon(Icons.refresh, color: AppTheme.textPrimaryDark),
+  //         ),
+  //       ],
+  //       bottom: TabBar(
+  //         controller: _tabs,
+  //         indicatorColor: AppTheme.primaryColor,
+  //         labelColor: AppTheme.primaryColor,
+  //         unselectedLabelColor: AppTheme.textSecondaryDark,
+  //         tabs: const [
+  //           Tab(text: 'PENDING', icon: Icon(Icons.pending_actions, size: 16)),
+  //           Tab(text: 'ACTIVE', icon: Icon(Icons.local_shipping, size: 16)),
+  //           Tab(text: 'STATS', icon: Icon(Icons.bar_chart, size: 16)),
+  //         ],
+  //       ),
+  //     ),
+  //     body: TabBarView(
+  //       controller: _tabs,
+  //       children: [
+  //         _BookingsList(status: LogisticsBookingStatus.pending),
+  //         const _ActivePipelineBookingsList(),
+  //         const _SupervisorStats(),
+  //       ],
+  //     ),
+  //   );
+  // }
+
+
+
+}
+
+
 
 // ─── Filtered bookings list ───────────────────────────────────────────────────
 class _BookingsList extends ConsumerWidget {
@@ -538,7 +615,7 @@ class _SupervisorBookingDetailState
   int _helperCount = 0;
   String _vehicleType = 'Road';
 
-  static const _modes = ['Road', 'Train', 'Flight', 'Sea Cargo'];
+  static const _modes = ['Road', 'Train', 'Flight', 'Sea Cargo', 'Multi-Modal'];
 
   @override
   void initState() {

@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import 'secure_storage.dart';
 
@@ -11,10 +13,42 @@ class AuthInterceptor extends Interceptor {
   @override
   void onRequest(
       RequestOptions options, RequestInterceptorHandler handler) async {
-    final token = await SecureStorageService.getToken();
+    // 1. Try Secure Storage
+    String? token = await SecureStorageService.getToken();
+    
+    // 2. Try SharedPreferences (Fallback for rest_api_repository)
+    if (token == null) {
+      final prefs = await SharedPreferences.getInstance();
+      token = prefs.getString('auth_token');
+    }
+
+    // 3. Handle Local Development Bypass
+    final bool isLocal = AppConfig.apiBaseUrl.toLowerCase().contains('localhost') ||
+                        AppConfig.apiBaseUrl.toLowerCase().contains('127.0.0.1');
+    
+    if (token == null && isLocal) {
+      token = 'dev-token-bypass';
+    }
+
     if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
+      
+      // If bypass, also add x-dev-uid if we have it locally
+      if (token == 'dev-token-bypass') {
+         final prefs = await SharedPreferences.getInstance();
+         final userDataStr = prefs.getString('user_data');
+         if (userDataStr != null) {
+           try {
+             final Map<String, dynamic> userData = Map<String, dynamic>.from(jsonDecode(userDataStr));
+             final uid = userData['id'] ?? userData['_id'] ?? userData['uid'];
+             if (uid != null) {
+               options.headers['x-dev-uid'] = uid.toString();
+             }
+           } catch (_) {}
+         }
+      }
     }
+
     if (kDebugMode) {
       print('REQUEST[${options.method}] => PATH: ${options.path}');
     }
@@ -24,8 +58,8 @@ class AuthInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
     if (kDebugMode) {
-      print(
-          'RESPONSE[${response.statusCode}] => PATH: ${response.requestOptions.path}');
+      print('RESPONSE[${response.statusCode}] => PATH: ${response.requestOptions.path}');
+      print('DATA: ${response.data}');
     }
     return super.onResponse(response, handler);
   }

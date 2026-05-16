@@ -9,10 +9,10 @@ router.post('/save-name', userController.saveName);
 router.post('/location', userController.saveSavedLocation);
 
 // Profile routes (by phone number)
-router.get('/profile', userController.getProfile);
-router.put('/profile', userController.updateProfile);
-router.get('/profile/:mobileNumber', userController.getProfile);
-router.put('/profile/:mobileNumber', userController.updateProfile);
+router.get('/profile', verifyToken, userController.getProfile);
+router.put('/profile', verifyToken, userController.updateProfile);
+router.get('/profile/:mobileNumber', verifyToken, userController.getProfile);
+router.put('/profile/:mobileNumber', verifyToken, userController.updateProfile);
 router.post('/fcm-token', userController.updateFCMToken);
 
 

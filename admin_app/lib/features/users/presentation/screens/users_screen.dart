@@ -45,36 +45,27 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'User Management',
           style: TextStyle(
-            color: Color(0xFF1E293B),
-            fontSize: 24,
+            color: const Color(0xFF1E293B),
+            fontSize: MediaQuery.of(context).size.width < 600 ? 18 : 24,
             fontWeight: FontWeight.w900,
           ),
         ),
+        leading: MediaQuery.of(context).size.width < 900 
+          ? IconButton(
+              icon: const Icon(Icons.menu, color: Color(0xFF1E293B)),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            )
+          : null,
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            width: 300,
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search users...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                filled: true,
-                fillColor: const Color(0xFFF1F5F9),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-              ),
-              onChanged: (value) {
-                ref.read(userSearchProvider.notifier).updateQuery(value);
-              },
+          if (MediaQuery.of(context).size.width > 600)
+            Container(
+              margin: const EdgeInsets.only(right: 16),
+              width: MediaQuery.of(context).size.width < 900 ? 200 : 300,
+              child: _buildSearchField(),
             ),
-          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -85,6 +76,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (MediaQuery.of(context).size.width <= 600)
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: _buildSearchField(),
+              ),
             _buildFilterChips(currentFilter),
             Expanded(
               child: usersAsync.when(
@@ -180,7 +176,25 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     );
   }
 
-
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: 'Search users...',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        filled: true,
+        fillColor: const Color(0xFFF1F5F9),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+      ),
+      onChanged: (value) {
+        ref.read(userSearchProvider.notifier).updateQuery(value);
+      },
+    );
+  }
 
   Widget _buildFilterChips(UserFilter currentFilter) {
     return SingleChildScrollView(
@@ -414,9 +428,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         final supportTickets = overview['supportTickets'] as int;
         final urgentTickets = overview['urgentTickets'] as int;
 
-        return Row(
+        final bool isMobile = MediaQuery.of(context).size.width < 600;
+
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
           children: [
-            Expanded(
+            SizedBox(
+              width: isMobile ? double.infinity : (MediaQuery.of(context).size.width - 64) / 2,
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -476,8 +495,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
+            SizedBox(
+              width: isMobile ? double.infinity : (MediaQuery.of(context).size.width - 64) / 2,
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

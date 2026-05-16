@@ -55,6 +55,7 @@ class AuthService {
   static bool _webSessionLoaded = false;
   static Future<void>? _webSessionLoadFuture;
   static String? _pendingWebPhoneNumber;
+  String? _cachedRestToken;
 
   AuthService() {
     if (kIsWeb && !kDemoMode) {
@@ -140,31 +141,42 @@ class AuthService {
     }
 
     if (user is MockUser) {
-      return 'dev-token-bypass';
+      final token = await getRestToken();
+      return token ?? (kDebugMode ? 'dev-token-bypass' : null);
     }
 
-    return kDebugMode ? 'dev-token-bypass' : null;
+    return await getRestToken() ?? (kDebugMode ? 'dev-token-bypass' : null);
   }
 
   Future<String?> getRestToken() async {
+    if (_cachedRestToken != null) return _cachedRestToken;
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_restTokenKey);
+    _cachedRestToken = prefs.getString(_restTokenKey);
+    return _cachedRestToken;
   }
 
-  Future<void> saveRestAuth(String token, Map<String, dynamic> userData) async {
+  Future<void> saveRestAuth(String token, Map<String, dynamic> data) async {
+    _cachedRestToken = token;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_restTokenKey, token);
-    await prefs.setString(_restUserKey, jsonEncode(userData));
-    // Also sync with web session if needed
+    await prefs.setString(_restUserKey, jsonEncode(data));
+    
+    // Extract user data (handle nested 'user' key if present)
+    final userData = data['user'] ?? data;
+    
+    // Also sync with web session if needed to survive refreshes
     if (kIsWeb) {
        await syncWebSessionUser(
+        uid: userData['id']?.toString() ?? userData['_id']?.toString(),
         displayName: userData['name'],
         email: userData['email'],
+        phoneNumber: userData['mobileNumber']?.toString() ?? userData['phone']?.toString(),
       );
     }
   }
 
   Future<void> clearRestAuth() async {
+    _cachedRestToken = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_restTokenKey);
     await prefs.remove(_restUserKey);
@@ -243,22 +255,23 @@ class AuthService {
   }
 
   Future<void> syncWebSessionUser({
+    String? uid,
     String? displayName,
     String? email,
     String? phoneNumber,
   }) async {
     if (!kIsWeb) return;
-
     await _ensureWebSessionLoaded();
-    final activeUser = _webSessionUser;
-    if (activeUser == null) return;
 
-    if (displayName != null) activeUser.displayName = displayName;
-    if (email != null) activeUser.email = email;
-    if (phoneNumber != null) activeUser.phoneNumber = phoneNumber;
+    final user = _webSessionUser ?? MockUser();
+    if (uid != null) user.uid = uid;
+    if (displayName != null) user.displayName = displayName;
+    if (email != null) user.email = email;
+    if (phoneNumber != null) user.phoneNumber = phoneNumber;
 
-    await _persistWebSession(activeUser);
-    _webAuthController.add(activeUser);
+    _webSessionUser = user;
+    await _persistWebSession(user);
+    _webAuthController.add(user);
   }
 
   Future<void> _clearWebSession() async {

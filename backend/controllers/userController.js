@@ -8,7 +8,7 @@ exports.register = async (req, res) => {
         const { name, email, mobileNumber, password } = req.body;
 
         if (!email || !password || !mobileNumber) {
-            return res.status(400).json({ success: false, message: 'Email, phone, and password are required' });
+            return res.status(400).json({ success: false, message: 'Email, mobileNumber, and password are required' });
         }
 
         // Check if user exists
@@ -218,7 +218,12 @@ function normalizeMobile(num) {
 exports.getProfile = async (req, res) => {
     try {
         let { mobileNumber } = req.params;
-        const { uid } = req.query;
+        let { uid } = req.query;
+
+        // Fallback to authenticated user's ID if no specific user requested
+        if (!mobileNumber && !uid && req.user) {
+            uid = req.user.uid || req.user.id;
+        }
 
         mobileNumber = normalizeMobile(mobileNumber);
 
@@ -230,6 +235,7 @@ exports.getProfile = async (req, res) => {
             $or: [
                 ...(mobileNumber ? [{ mobileNumber }] : []),
                 ...(uid ? [{ uid }] : []),
+                ...(uid && uid.length === 24 ? [{ _id: uid }] : []),
             ],
         });
 

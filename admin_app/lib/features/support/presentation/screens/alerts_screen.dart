@@ -4,37 +4,28 @@ import '../../providers/notification_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import 'chat_screen.dart';
 
-class AlertsScreen extends ConsumerWidget {
+class AlertsScreen extends ConsumerStatefulWidget {
   const AlertsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AlertsScreen> createState() => _AlertsScreenState();
+}
+
+class _AlertsScreenState extends ConsumerState<AlertsScreen> {
+  int _activeTabIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final notifications = ref.watch(adminNotificationProvider);
     return Scaffold(
       backgroundColor: const Color(0xFF101622),
       body: SafeArea(
         child: Column(
           children: [
-            _buildStatusBar(),
-            _buildHeader(),
+            _buildHeader(context),
             _buildTabs(),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  if (notifications.isNotEmpty) ...[
-                    _buildSupportInbox(context, notifications, ref),
-                    const SizedBox(height: 24),
-                  ],
-                  _buildMessageDetailsSection(),
-                  const SizedBox(height: 16),
-                  _buildTargetingSchedule(),
-                  const SizedBox(height: 16),
-                  _buildPerformanceStats(),
-                  const SizedBox(height: 24),
-                  _buildDispatchButton(),
-                ],
-              ),
+              child: _buildTabContent(notifications),
             ),
           ],
         ),
@@ -42,33 +33,79 @@ class AlertsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatusBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Text(
-            "9:41",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Row(
-            children: [
-              const Icon(Icons.signal_cellular_4_bar, color: Colors.white, size: 14),
-              const SizedBox(width: 4),
-              const Icon(Icons.wifi, color: Colors.white, size: 14),
-              const SizedBox(width: 4),
-              const Icon(Icons.battery_full, color: Colors.white, size: 14),
+  Widget _buildTabContent(List<SupportNotification> notifications) {
+    switch (_activeTabIndex) {
+      case 0: // Compose
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            if (notifications.isNotEmpty) ...[
+              _buildSupportInbox(context, notifications, ref),
+              const SizedBox(height: 24),
             ],
-          ),
-        ],
-      ),
-    );
+            _buildMessageDetailsSection(),
+            const SizedBox(height: 16),
+            _buildTargetingSchedule(),
+            const SizedBox(height: 16),
+            _buildPerformanceStats(),
+            const SizedBox(height: 24),
+            _buildDispatchButton(),
+          ],
+        );
+      case 1: // Templates
+        return const Center(
+          child: Text("Templates coming soon...",
+              style: TextStyle(color: Colors.white70)),
+        );
+      case 2: // Analytics
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _buildPerformanceStats(),
+            const SizedBox(height: 24),
+            const Center(
+              child: Text("Detailed analytics coming soon...",
+                  style: TextStyle(color: Colors.white70)),
+            ),
+          ],
+        );
+      case 3: // Logs
+        return const Center(
+          child: Text("Notification logs coming soon...",
+              style: TextStyle(color: Colors.white70)),
+        );
+      default:
+        return const SizedBox();
+    }
   }
+
+  // Widget _buildStatusBar() {
+  //   return Container(
+  //     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+  //     child: Row(
+  //       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  //       children: [
+  //         const Text(
+  //           "9:41",
+  //           style: TextStyle(
+  //             color: Colors.white,
+  //             fontSize: 14,
+  //             fontWeight: FontWeight.bold,
+  //           ),
+  //         ),
+  //         Row(
+  //           children: [
+  //             const Icon(Icons.signal_cellular_4_bar, color: Colors.white, size: 14),
+  //             const SizedBox(width: 4),
+  //             const Icon(Icons.wifi, color: Colors.white, size: 14),
+  //             const SizedBox(width: 4),
+  //             const Icon(Icons.battery_full, color: Colors.white, size: 14),
+  //           ],
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
   Widget _buildSupportInbox(BuildContext context, List<SupportNotification> notifications, WidgetRef ref) {
     return Column(
@@ -113,9 +150,9 @@ class AlertsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric( vertical: 8),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: const Color(0xFF2D364A), width: 1)),
       ),
@@ -124,14 +161,18 @@ class AlertsScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                child: const Icon(
-                  Icons.arrow_back,
-                  color: Colors.white,
-                  size: 24,
+              if (MediaQuery.of(context).size.width < 900)
+                GestureDetector(
+                  onTap: () => Scaffold.of(context).openDrawer(),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    child: const Icon(
+                      Icons.menu,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ),
                 ),
-              ),
               const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,7 +180,7 @@ class AlertsScreen extends ConsumerWidget {
                   const Text(
                     "Transglobe CMS",
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: 16,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
                     ),
@@ -152,10 +193,10 @@ class AlertsScreen extends ConsumerWidget {
               ),
             ],
           ),
-          Container(
-            padding: const EdgeInsets.all(8),
-            child: const Icon(Icons.more_vert, color: Colors.white, size: 24),
-          ),
+          // Container(
+          //   padding: const EdgeInsets.all(8),
+          //   child: const Icon(Icons.more_vert, color: Colors.white, size: 24),
+          // ),
         ],
       ),
     );
@@ -164,37 +205,46 @@ class AlertsScreen extends ConsumerWidget {
   Widget _buildTabs() {
     return Container(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: const Color(0xFF2D364A), width: 1)),
+        border: Border(
+            bottom: BorderSide(color: const Color(0xFF2D364A), width: 1)),
       ),
       child: Row(
         children: [
-          _buildTab("Compose", true),
-          _buildTab("Templates", false),
-          _buildTab("Analytics", false),
-          _buildTab("Logs", false),
+          _buildTab("Compose", _activeTabIndex == 0, 0),
+          _buildTab("Templates", _activeTabIndex == 1, 1),
+          _buildTab("Analytics", _activeTabIndex == 2, 2),
+          _buildTab("Logs", _activeTabIndex == 3, 3),
         ],
       ),
     );
   }
 
-  Widget _buildTab(String title, bool isActive) {
+  Widget _buildTab(String title, bool isActive, int index) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: isActive
-            ? BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: const Color(0xFF135BEC), width: 2),
-                ),
-              )
-            : null,
-        alignment: Alignment.center,
-        child: Text(
-          title,
-          style: TextStyle(
-            color: isActive ? const Color(0xFF135BEC) : const Color(0xFF94A3B8),
-            fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
-            fontSize: 14,
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _activeTabIndex = index;
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: isActive
+              ? BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: const Color(0xFF135BEC), width: 2),
+                  ),
+                )
+              : null,
+          alignment: Alignment.center,
+          child: Text(
+            title,
+            style: TextStyle(
+              color:
+                  isActive ? const Color(0xFF135BEC) : const Color(0xFF94A3B8),
+              fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+              fontSize: 14,
+            ),
           ),
         ),
       ),
@@ -453,7 +503,7 @@ class AlertsScreen extends ConsumerWidget {
 
   Widget _buildPerformanceStats() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -467,26 +517,29 @@ class AlertsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildStatCard(
-                  "Avg. Delivery Rate",
-                  "98.2%",
-                  "+0.4%",
-                  const Color(0xFF10B981),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    "Avg. Delivery Rate",
+                    "98.2%",
+                    "+0.4%",
+                    const Color(0xFF10B981),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildStatCard(
-                  "Avg. Open Rate",
-                  "24.5%",
-                  "Stable",
-                  const Color(0xFF135BEC),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    "Avg. Open Rate",
+                    "24.5%",
+                    "Stable",
+                    const Color(0xFF135BEC),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -517,8 +570,7 @@ class AlertsScreen extends ConsumerWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
+Spacer()       ,   Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
@@ -526,7 +578,7 @@ class AlertsScreen extends ConsumerWidget {
                 value,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 24,
+                  fontSize: 18,
                   fontWeight: FontWeight.w900,
                 ),
               ),

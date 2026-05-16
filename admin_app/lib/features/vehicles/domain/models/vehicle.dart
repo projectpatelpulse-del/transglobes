@@ -32,20 +32,38 @@ class Vehicle extends Equatable {
   });
 
   factory Vehicle.fromMap(Map<String, dynamic> map) {
+    final status = _parseStatus(map['status']);
+    
+    // Calculate if inspection is needed
+    bool needsInsp = map['needsInspection'] ?? false;
+    if (status == VehicleStatus.maintenance || status == VehicleStatus.expired) {
+      needsInsp = true;
+    }
+    
+    // Check if documents are unverified (if present in map)
+    final docs = map['documents'];
+    if (docs != null) {
+      bool rcVerified = docs['rc']?['verified'] ?? true;
+      bool insVerified = docs['insurance']?['verified'] ?? true;
+      if (!rcVerified || !insVerified) {
+        needsInsp = true;
+      }
+    }
+
     return Vehicle(
       id: map['_id']?.toString() ?? map['uid']?.toString() ?? '',
-      name: map['vehicleModel'] ?? map['name'] ?? 'Unknown Vehicle',
+      name: map['vehicleModel'] ?? map['model'] ?? map['name'] ?? 'Unknown Vehicle',
       vin: map['vin'] ?? map['chassisNumber'] ?? 'N/A',
-      plateNumber: map['vehicleNumberPlate'] ?? map['plateNumber'] ?? 'N/A',
+      plateNumber: map['vehicleNumberPlate'] ?? map['numberPlate'] ?? map['plateNumber'] ?? 'N/A',
       type: _parseType(map['categoryName'] ?? map['type']),
-      status: _parseStatus(map['status']),
+      status: status,
       imageUrl: map['vehicleImage'] ?? map['imageUrl'] ?? 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=500&q=80',
       insuranceExpiry: map['insuranceExpiry'] != null 
           ? DateTime.tryParse(map['insuranceExpiry'].toString()) ?? DateTime.now() 
           : DateTime.now(),
       mileage: map['mileage'] != null ? (map['mileage'] as num).toInt() : null,
       batteryLevel: map['batteryLevel'] != null ? (map['batteryLevel'] as num).toDouble() : null,
-      needsInspection: map['needsInspection'] ?? false,
+      needsInspection: needsInsp,
     );
   }
 

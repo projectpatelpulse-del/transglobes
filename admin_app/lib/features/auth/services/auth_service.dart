@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -8,24 +9,13 @@ import '../../../core/network/deploy_hosts.dart';
 import '../../../core/network/api_interceptor.dart';
 
 String _resolveAdminAuthBaseUrl() {
-  const String prodUrl = 'https://api.transgloble.com/api/admin/';
-  // const String localUrl = 'http://localhost:8082/api/admin/';
+  const String prodUrl =
+      // 'http://localhost:8082/api/admin/';
+      'https://api.transgloble.com/api/admin/';
 
   if (isVpsDeployedWeb) {
     return '$kVpsApiOrigin/api/admin/';
   }
-
-  /*
-  if (kIsWeb) {
-    final host = Uri.base.host.toLowerCase();
-    if (host == 'localhost' ||
-        host == '127.0.0.1' ||
-        host == '0.0.0.0' ||
-        host == '::1') {
-      return localUrl;
-    }
-  }
-  */
 
   return prodUrl;
 }
@@ -44,11 +34,14 @@ class AuthService {
     ),
   );
 
-  AuthService() {
-    _dio.interceptors.add(ApiInterceptor());
+  final Ref _ref;
+
+  AuthService(this._ref) {
+    _dio.interceptors.add(ApiInterceptor(_ref));
   }
 
-  String get _rootApiBase => _resolveAdminAuthBaseUrl().replaceFirst('/api/admin/', '/api/');
+  String get _rootApiBase =>
+      _resolveAdminAuthBaseUrl().replaceFirst('/api/admin/', '/api/');
 
   Future<Response<dynamic>> _postWithFallback({
     required String primaryUrl,

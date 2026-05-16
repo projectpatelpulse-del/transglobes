@@ -9,6 +9,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/notification_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,9 +39,31 @@ class TransglobalApp extends ConsumerStatefulWidget {
 
 class _TransglobalAppState extends ConsumerState<TransglobalApp> {
   bool _showOnboarding = true;
+  bool _isLoading = true;
 
-  void _completeOnboarding() {
-    setState(() => _showOnboarding = false);
+  @override
+  void initState() {
+    super.initState();
+    _checkOnboarding();
+  }
+
+  Future<void> _checkOnboarding() async {
+    final prefs = await SharedPreferences.getInstance();
+    final completed = prefs.getBool('onboarding_completed') ?? false;
+    if (mounted) {
+      setState(() {
+        _showOnboarding = !completed;
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_completed', true);
+    if (mounted) {
+      setState(() => _showOnboarding = false);
+    }
   }
 
   @override
@@ -53,9 +76,11 @@ class _TransglobalAppState extends ConsumerState<TransglobalApp> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
-      home: _showOnboarding
-          ? OnboardingScreen(onComplete: _completeOnboarding)
-          : const AuthWrapper(),
+      home: _isLoading
+          ? const SplashScreen()
+          : (_showOnboarding
+              ? OnboardingScreen(onComplete: _completeOnboarding)
+              : const AuthWrapper()),
     );
   }
 }

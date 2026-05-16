@@ -10,73 +10,139 @@ import 'package:driver_app/screens/booking/booking_detail_screen.dart';
 import 'package:driver_app/screens/booking/active_ride_screen.dart';
 
 class BookingsScreen extends ConsumerStatefulWidget {
-  final String? filterVehicleType; // e.g., 'cab' or 'truck'
-  const BookingsScreen({super.key, this.filterVehicleType});
+  const BookingsScreen({super.key});
   @override
   ConsumerState<BookingsScreen> createState() => _BookingsScreenState();
 }
 
-class _BookingsScreenState extends ConsumerState<BookingsScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabs;
+class _BookingsScreenState extends ConsumerState<BookingsScreen> with TickerProviderStateMixin {
+  late TabController _vehicleTabs;
+
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this, initialIndex: 0);
+    _vehicleTabs = TabController(length: 3, vsync: this);
   }
+
   @override
-  void dispose() { _tabs.dispose(); super.dispose(); }
+  void dispose() {
+    _vehicleTabs.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    var pending = ref.watch(pendingBookingsProvider);
-    var active = ref.watch(activeBookingsProvider);
-    var history = ref.watch(historyBookingsProvider);
-
-    if (widget.filterVehicleType != null) {
-      pending = pending.where((b) => b.vehicleType == widget.filterVehicleType).toList();
-      active = active.where((b) => b.vehicleType == widget.filterVehicleType).toList();
-      history = history.where((b) => b.vehicleType == widget.filterVehicleType).toList();
-    }
-
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
       appBar: AppBar(
         backgroundColor: AppTheme.darkSurface,
         elevation: 0,
-        title: const Text('Bookings', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700, fontSize: 18)),
+        toolbarHeight: 0, // Hide app bar part but keep bottom
         bottom: TabBar(
-          controller: _tabs,
+          controller: _vehicleTabs,
           labelColor: AppTheme.neonGreen,
           unselectedLabelColor: AppTheme.darkTextSecondary,
           indicatorColor: AppTheme.neonGreen,
-          indicatorSize: TabBarIndicatorSize.label,
-          tabs: [
-            Tab(text: 'Pending (${pending.length})'),
-            Tab(text: 'Active (${active.length})'),
-            Tab(text: 'History (${history.length})'),
+          indicatorWeight: 3,
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          tabs: const [
+            Tab(text: 'CABS', icon: Icon(Icons.local_taxi, size: 20)),
+            Tab(text: 'BUS', icon: Icon(Icons.directions_bus, size: 20)),
+            Tab(text: 'LOGISTICS', icon: Icon(Icons.local_shipping, size: 20)),
           ],
         ),
       ),
       body: TabBarView(
-        controller: _tabs,
-        children: [
-          RefreshIndicator(
-            onRefresh: () => ref.read(bookingProvider.notifier).fetchBookings(),
-            color: AppTheme.neonGreen,
-            child: _buildPendingList(pending),
-          ),
-          RefreshIndicator(
-            onRefresh: () => ref.read(bookingProvider.notifier).fetchBookings(),
-            color: AppTheme.neonGreen,
-            child: _buildActiveList(active),
-          ),
-          RefreshIndicator(
-            onRefresh: () => ref.read(bookingProvider.notifier).fetchBookings(),
-            color: AppTheme.neonGreen,
-            child: _buildHistoryList(history),
-          ),
+        controller: _vehicleTabs,
+        children: const [
+          BookingsTabContent(filterVehicleType: 'cab'),
+          BookingsTabContent(filterVehicleType: 'bus'),
+          BookingsTabContent(filterVehicleType: 'truck'),
         ],
       ),
+    );
+  }
+}
+
+class BookingsTabContent extends ConsumerStatefulWidget {
+  final String filterVehicleType;
+  const BookingsTabContent({super.key, required this.filterVehicleType});
+
+  @override
+  ConsumerState<BookingsTabContent> createState() => _BookingsTabContentState();
+}
+
+class _BookingsTabContentState extends ConsumerState<BookingsTabContent>
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  late TabController _statusTabs;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _statusTabs = TabController(length: 3, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _statusTabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    var pending = ref.watch(pendingBookingsProvider);
+    var active = ref.watch(activeBookingsProvider);
+    var history = ref.watch(historyBookingsProvider);
+
+    pending = pending.where((b) => b.vehicleType == widget.filterVehicleType).toList();
+    active = active.where((b) => b.vehicleType == widget.filterVehicleType).toList();
+    history = history.where((b) => b.vehicleType == widget.filterVehicleType).toList();
+
+    return Column(
+      children: [
+        Container(
+          color: AppTheme.darkSurface.withValues(alpha: 0.5),
+          child: TabBar(
+            controller: _statusTabs,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white54,
+            indicatorColor: AppTheme.neonGreen,
+            indicatorSize: TabBarIndicatorSize.label,
+            labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            tabs: [
+              Tab(text: 'Pending (${pending.length})'),
+              Tab(text: 'Active (${active.length})'),
+              Tab(text: 'History (${history.length})'),
+            ],
+          ),
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _statusTabs,
+            children: [
+              RefreshIndicator(
+                onRefresh: () => ref.read(bookingProvider.notifier).fetchBookings(),
+                color: AppTheme.neonGreen,
+                child: _buildPendingList(pending),
+              ),
+              RefreshIndicator(
+                onRefresh: () => ref.read(bookingProvider.notifier).fetchBookings(),
+                color: AppTheme.neonGreen,
+                child: _buildActiveList(active),
+              ),
+              RefreshIndicator(
+                onRefresh: () => ref.read(bookingProvider.notifier).fetchBookings(),
+                color: AppTheme.neonGreen,
+                child: _buildHistoryList(history),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -85,7 +151,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> with SingleTick
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: bookings.length,
-      itemBuilder: (_, i) => _PendingBookingCard(booking: bookings[i], tabs: _tabs),
+      itemBuilder: (_, i) => _PendingBookingCard(booking: bookings[i], tabs: _statusTabs),
     );
   }
 
@@ -119,7 +185,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> with SingleTick
               children: [
                 Icon(icon, size: 56, color: AppTheme.darkDivider),
                 const SizedBox(height: 12),
-                Text(msg, style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 15)),
+                Text(msg, style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 14)),
               ],
             ),
           ),

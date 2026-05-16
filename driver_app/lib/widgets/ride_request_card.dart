@@ -98,12 +98,15 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Expanded(
+                  Flexible(
+                    flex: 3,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           vehicleType.requestLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: vehicleType.accentColor,
                             fontSize: 14,
@@ -113,6 +116,8 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                         const SizedBox(height: 2),
                         Text(
                           '${widget.rideData?['rideMode'] ?? 'economy'} • ${widget.rideData?['distance'] ?? '0 km'} away',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: AppTheme.darkTextSecondary,
                             fontSize: 11,
@@ -121,21 +126,25 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 10,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: AppTheme.earningsAmber.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Text(
-                      '₹${widget.rideData?['fare'] ?? '0'}',
-                      style: const TextStyle(
-                        color: AppTheme.earningsAmber,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '₹${widget.rideData?['fare'] ?? '0'}',
+                        style: const TextStyle(
+                          color: AppTheme.earningsAmber,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
@@ -328,14 +337,19 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                         child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.stars, size: 18),
-                            SizedBox(width: 8),
-                            Text(
-                              'Accept Ride NOW',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 16,
-                                letterSpacing: 0.5,
+                            Icon(Icons.stars, size: 16),
+                            SizedBox(width: 4),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Accept Ride NOW',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 15,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
                               ),
                             ),
                           ],

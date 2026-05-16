@@ -33,9 +33,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(success
-                ? "Profile photo updated!"
-                : "Failed to update photo."),
+            content: Text(
+              success ? "Profile photo updated!" : "Failed to update photo.",
+            ),
             backgroundColor: success ? AppTheme.success : AppTheme.danger,
           ),
         );
@@ -47,62 +47,199 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final currentPasswordController = TextEditingController();
     final newPasswordController = TextEditingController();
     final confirmPasswordController = TextEditingController();
+    bool isCurrentObscure = true;
+    bool isNewObscure = true;
+    bool isConfirmObscure = true;
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E293B),
-        title: const Text("Change Password", style: TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildTextField("Current Password", currentPasswordController, true),
-            const SizedBox(height: 12),
-            _buildTextField("New Password", newPasswordController, true),
-            const SizedBox(height: 12),
-            _buildTextField("Confirm New Password", confirmPasswordController, true),
-          ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Container(
+            width: 400,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFF2D364A)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.5),
+                  blurRadius: 40,
+                  offset: const Offset(0, 20),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      "Change Password",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close, color: Color(0xFF94A3B8)),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  "Update your account security by choosing a strong new password.",
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                ),
+                const SizedBox(height: 24),
+                _buildModernTextField(
+                  "Current Password",
+                  currentPasswordController,
+                  isCurrentObscure,
+                  onToggle: () => setDialogState(() => isCurrentObscure = !isCurrentObscure),
+                ),
+                const SizedBox(height: 16),
+                _buildModernTextField(
+                  "New Password",
+                  newPasswordController,
+                  isNewObscure,
+                  onToggle: () => setDialogState(() => isNewObscure = !isNewObscure),
+                ),
+                const SizedBox(height: 16),
+                _buildModernTextField(
+                  "Confirm New Password",
+                  confirmPasswordController,
+                  isConfirmObscure,
+                  onToggle: () => setDialogState(() => isConfirmObscure = !isConfirmObscure),
+                ),
+                const SizedBox(height: 32),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: const Text("Cancel", style: TextStyle(color: Color(0xFF94A3B8))),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryColor,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          elevation: 0,
+                        ),
+                        onPressed: () async {
+                          if (newPasswordController.text != confirmPasswordController.text) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text("Passwords do not match!")),
+                            );
+                            return;
+                          }
+
+                          final result = await ref
+                              .read(adminProfileNotifierProvider.notifier)
+                              .changePassword(
+                                currentPasswordController.text,
+                                newPasswordController.text,
+                              );
+
+                          if (mounted) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(result['message']),
+                                backgroundColor: result['success']
+                                    ? AppTheme.success
+                                    : AppTheme.danger,
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text("Update Password", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor),
-            onPressed: () async {
-              if (newPasswordController.text != confirmPasswordController.text) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text("Passwords do not match!")),
-                );
-                return;
-              }
-
-              final result = await ref
-                  .read(adminProfileNotifierProvider.notifier)
-                  .changePassword(
-                    currentPasswordController.text,
-                    newPasswordController.text,
-                  );
-
-              if (mounted) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(result['message']),
-                    backgroundColor: result['success'] ? AppTheme.success : AppTheme.danger,
-                  ),
-                );
-              }
-            },
-            child: const Text("Update"),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _buildTextField(String label, TextEditingController controller, bool isPassword) {
+  Widget _buildModernTextField(
+    String label,
+    TextEditingController controller,
+    bool isObscure, {
+    VoidCallback? onToggle,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          obscureText: isObscure,
+          style: const TextStyle(color: Colors.white, fontSize: 15),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: const Color(0xFF101622),
+            contentPadding: const EdgeInsets.all(16),
+            suffixIcon: onToggle != null
+                ? IconButton(
+                    icon: Icon(
+                      isObscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      color: const Color(0xFF64748B),
+                      size: 20,
+                    ),
+                    onPressed: onToggle,
+                  )
+                : null,
+            enabledBorder: OutlineInputBorder(
+              borderSide: const BorderSide(color: Color(0xFF2D364A)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTextField(
+    String label,
+    TextEditingController controller,
+    bool isPassword,
+  ) {
     return TextField(
       controller: controller,
       obscureText: isPassword,
@@ -138,9 +275,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   profileAsync.when(
                     data: (profile) => _buildProfileSection(profile),
-                    loading: () => const Center(child: CircularProgressIndicator()),
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
                     error: (e, _) => Center(
-                      child: Text("Error: $e", style: const TextStyle(color: Colors.red)),
+                      child: Text(
+                        "Error: $e",
+                        style: const TextStyle(color: Colors.red),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -227,10 +368,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         border: Border(bottom: BorderSide(color: Color(0xFF2D364A), width: 1)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Icon(Icons.arrow_back, color: Colors.white, size: 24),
-          const Text(
+          if (MediaQuery.of(context).size.width < 900)
+            IconButton(
+              onPressed: () {
+                Scaffold.of(context).openDrawer();
+              },
+              icon: const Icon(Icons.menu, color: Colors.white, size: 24),
+            ),
+          const SizedBox(width: 8),
+          Text(
             "Settings Configuration",
             style: TextStyle(
               fontSize: 18,
@@ -238,14 +385,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               color: Colors.white,
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(8),
-            child: const Icon(
-              Icons.help_outline,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
+          // Container(
+          //   padding: const EdgeInsets.all(8),
+          //   child: const Icon(
+          //     Icons.help_outline,
+          //     color: Colors.white,
+          //     size: 20,
+          //   ),
+          // ),
         ],
       ),
     );
@@ -284,7 +431,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       color: AppTheme.primaryColor,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.camera_alt, color: Colors.white, size: 12),
+                    child: const Icon(
+                      Icons.camera_alt,
+                      color: Colors.white,
+                      size: 12,
+                    ),
                   ),
                 ),
               ),
@@ -306,7 +457,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   profile.email,
-                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+                  style: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 14,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Container(
@@ -330,12 +484,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.edit, color: Color(0xFF64748B)),
-            onPressed: () {
-              // Future: Edit name/email
-            },
-          ),
+          // IconButton(
+          //   icon: const Icon(Icons.edit, color: Color(0xFF64748B)),
+          //   onPressed: () {
+          //     // Future: Edit name/email
+          //   },
+          // ),
         ],
       ),
     );
@@ -420,7 +574,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildActionTile(String title, String value, IconData icon, {VoidCallback? onTap}) {
+  Widget _buildActionTile(
+    String title,
+    String value,
+    IconData icon, {
+    VoidCallback? onTap,
+  }) {
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -437,24 +596,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (value.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            Text(
-              value,
-              style: const TextStyle(
-                color: Color(0xFF94A3B8),
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(width: 8),
             const Icon(Icons.chevron_right, color: Color(0xFF64748B), size: 20),
           ],
         ),

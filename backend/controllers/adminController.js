@@ -420,10 +420,52 @@ const updateVehicleStatus = async (req, res) => {
     }
 };
 
+const updateVehicle = async (req, res) => {
+    try {
+        const { vehicleId } = req.params;
+        const updates = req.body;
+        
+        // Handle special document verification fields if they come in a flat way
+        if (updates.rcVerified !== undefined || updates.insuranceVerified !== undefined) {
+            const vehicle = await Vehicle.findById(vehicleId);
+            if (!vehicle) return res.status(404).json({ message: 'Vehicle not found' });
+            
+            if (updates.rcVerified !== undefined) {
+                if (!vehicle.documents) vehicle.documents = {};
+                if (!vehicle.documents.rc) vehicle.documents.rc = {};
+                vehicle.documents.rc.verified = updates.rcVerified;
+            }
+            if (updates.insuranceVerified !== undefined) {
+                if (!vehicle.documents) vehicle.documents = {};
+                if (!vehicle.documents.insurance) vehicle.documents.insurance = {};
+                vehicle.documents.insurance.verified = updates.insuranceVerified;
+            }
+            
+            // Apply other updates
+            Object.keys(updates).forEach(key => {
+                if (key !== 'rcVerified' && key !== 'insuranceVerified' && key !== 'documents') {
+                    vehicle[key] = updates[key];
+                }
+            });
+            
+            await vehicle.save();
+            return res.status(200).json({ success: true, vehicle });
+        }
+
+        const vehicle = await Vehicle.findByIdAndUpdate(vehicleId, updates, { new: true });
+        if (!vehicle) return res.status(404).json({ message: 'Vehicle not found' });
+        
+        res.status(200).json({ success: true, vehicle });
+    } catch (error) {
+        console.error('Error updating vehicle:', error);
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
 const createVehicle = async (req, res) => {
     try {
         console.log('Create Vehicle Request:', req.body);
-        const { driverId, categoryId, make, model, year, numberPlate, status } = req.body;
+        const { driverId, categoryId, make, model, year, vin, numberPlate, status } = req.body;
         
         if (!numberPlate) {
             return res.status(400).json({ message: 'Number Plate is required' });
@@ -457,6 +499,7 @@ const createVehicle = async (req, res) => {
             make,
             model,
             year,
+            vin,
             numberPlate,
             status: finalStatus
         });
@@ -612,6 +655,7 @@ module.exports = {
     getAllVehicles,
     createVehicle,
     updateVehicleStatus,
+    updateVehicle,
     createServiceCategory,
     getServiceCategories,
     createRoute,

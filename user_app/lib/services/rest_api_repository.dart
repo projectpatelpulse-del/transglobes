@@ -30,22 +30,21 @@ class RestApiRepository {
     final response = await _api.post('/auth/register', {
       'name': name,
       'email': email,
-      'phone': phone,
+      'mobileNumber': phone,
       'password': password,
     });
     
-    final apiRes = ApiResponse<Map<String, dynamic>>.fromJson(
+    final success = response['success'] ?? false;
+    final token = response['token'];
+    
+    if (success && token != null) {
+      await _auth.saveRestAuth(token, response);
+    }
+
+    return ApiResponse<Map<String, dynamic>>.fromJson(
       response,
       (data) => data as Map<String, dynamic>,
     );
-
-    if (apiRes.success && apiRes.data != null) {
-      final token = apiRes.data!['token'];
-      if (token != null) {
-        await _auth.saveRestAuth(token, apiRes.data!);
-      }
-    }
-    return apiRes;
   }
 
   Future<ApiResponse<Map<String, dynamic>>> login({
@@ -96,7 +95,7 @@ class RestApiRepository {
   }) async {
     final response = await _api.put('/user/profile', {
       if (name != null) 'name': name,
-      if (phone != null) 'phone': phone,
+      if (phone != null) 'mobileNumber': phone,
       if (profilePic != null) 'profilePic': profilePic,
     });
     return ApiResponse<Map<String, dynamic>>.fromJson(

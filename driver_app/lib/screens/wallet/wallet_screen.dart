@@ -32,12 +32,22 @@ class WalletScreen extends ConsumerWidget {
       backgroundColor: AppTheme.darkBg,
       body: CustomScrollView(
         slivers: [
+          SliverAppBar(
+            backgroundColor: AppTheme.darkSurface,
+            pinned: true,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+              onPressed: () => Navigator.pop(context),
+            ),
+            title: const Text('Wallet', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700, fontSize: 18)),
+            centerTitle: true,
+          ),
           SliverToBoxAdapter(
             child: Column(
               children: [
                 // Balance card
                 Container(
-                  margin: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -47,8 +57,7 @@ class WalletScreen extends ConsumerWidget {
                   ),
                   child: Column(
                     children: [
-                      const Text('Wallet', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700, fontSize: 22)),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 12),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(24),

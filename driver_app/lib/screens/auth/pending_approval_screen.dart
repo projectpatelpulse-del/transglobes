@@ -5,11 +5,65 @@ import '../../core/theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/driver_service.dart';
 
-class PendingApprovalScreen extends ConsumerWidget {
+class PendingApprovalScreen extends ConsumerStatefulWidget {
   const PendingApprovalScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PendingApprovalScreen> createState() => _PendingApprovalScreenState();
+}
+
+class _PendingApprovalScreenState extends ConsumerState<PendingApprovalScreen> {
+  bool _isChecking = false;
+
+  Future<void> _checkStatus() async {
+    setState(() => _isChecking = true);
+    
+    // Invalidate both providers to force a fresh backend check
+    ref.invalidate(driverProfileProvider);
+    ref.invalidate(isOnboardingCompleteProvider);
+    
+    // Wait for the future to complete or a short delay for UX
+    try {
+      final profile = await ref.refresh(driverProfileProvider.future).timeout(const Duration(seconds: 10));
+      
+      if (mounted) {
+        if (profile != null && (profile.status == 'active' || profile.status == 'available' || profile.isApproved)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Account Activated! Redirecting...'),
+              backgroundColor: AppTheme.neonGreen,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          // MainShell will automatically rebuild and show the home screen 
+          // because it watches driverProfileProvider.
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Status: ${profile?.status ?? "Unknown"} (Still Pending)'),
+              backgroundColor: AppTheme.earningsAmber,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not refresh status: $e'),
+            backgroundColor: AppTheme.offlineRed,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
       body: SafeArea(
@@ -62,7 +116,7 @@ class PendingApprovalScreen extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () => ref.invalidate(driverProfileProvider),
+                  onPressed: _isChecking ? null : _checkStatus,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.neonGreen,
                     foregroundColor: AppTheme.darkBg,
@@ -72,10 +126,12 @@ class PendingApprovalScreen extends ConsumerWidget {
                     ),
                     elevation: 0,
                   ),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text(
-                    'CHECK STATUS',
-                    style: TextStyle(
+                  icon: _isChecking 
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.darkBg))
+                    : const Icon(Icons.refresh),
+                  label: Text(
+                    _isChecking ? 'CHECKING...' : 'CHECK STATUS',
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
                       letterSpacing: 1.2,

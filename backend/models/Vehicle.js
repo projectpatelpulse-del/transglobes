@@ -13,6 +13,7 @@ const vehicleSchema = new mongoose.Schema({
     make: String,
     model: String,
     year: String,
+    vin: String,
     numberPlate: {
         type: String,
         required: true,

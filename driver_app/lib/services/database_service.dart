@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:driver_app/core/network/api_client.dart';
 import 'package:firebase_database/firebase_database.dart'; // Keep for location streaming if needed
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -7,11 +8,17 @@ import 'package:image_picker/image_picker.dart';
 import '../models/driver_model.dart';
 import '../core/config.dart';
 
-final databaseServiceProvider = Provider((ref) => DatabaseService());
+final databaseServiceProvider = Provider((ref) {
+  final apiClient = ref.watch(apiClientProvider);
+  return DatabaseService(apiClient);
+});
 
 class DatabaseService {
+  final ApiClient _apiClient;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseDatabase _rtdb = FirebaseDatabase.instance;
+
+  DatabaseService(this._apiClient);
 
   Map<String, String> _getHeaders(String? token,
       {String? uid, bool isMultipart = false}) {
@@ -185,7 +192,7 @@ class DatabaseService {
       }
 
       final streamedResponse =
-          await request.send().timeout(const Duration(seconds: 120));
+          await request.send().timeout(const Duration(seconds: 300));
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode != 200) {
@@ -200,15 +207,9 @@ class DatabaseService {
   // Get driver profile from backend
   Future<DriverModel?> getDriverProfile(String uid, String token) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/profile');
-      final response = await http
-          .get(
-            url,
-            headers: _getHeaders(token, uid: uid),
-          )
-          .timeout(const Duration(seconds: 15));
+      final response = await _apiClient.get('/driver/profile');
       if (response.statusCode == 200) {
-        final data = json.decode(response.body);
+        final data = response.data;
         return DriverModel.fromJson(data['driver']);
       }
       return null;
@@ -221,15 +222,9 @@ class DatabaseService {
   // Check if onboarding is complete
   Future<bool> isOnboardingComplete(String uid, String token) async {
     try {
-      final url = Uri.parse('${AppConfig.apiBaseUrl}/driver/status');
-      final response = await http
-          .get(
-            url,
-            headers: _getHeaders(token, uid: uid),
-          )
-          .timeout(const Duration(seconds: 15));
+      final response = await _apiClient.get('/driver/status');
       if (response.statusCode == 200) {
-        final data = json.decode(response.body);
+        final data = response.data;
         // If they are in the DB (isRegistered), we consider initial registration "complete"
         // so we don't show the multi-step registration flow again.
         return (data['hasDocs'] == true);

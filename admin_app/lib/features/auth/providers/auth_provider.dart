@@ -28,7 +28,7 @@ class AuthState {
   }
 }
 
-final authServiceProvider = Provider<AuthService>((ref) => AuthService());
+final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref));
 
 class AuthNotifier extends Notifier<AuthState> {
   @override
@@ -94,10 +94,15 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
-    state = state.copyWith(isLoading: true);
-    final authService = ref.read(authServiceProvider);
-    await authService.logout();
-    state = state.copyWith(isLoading: false, isAuthenticated: false);
+    // Set authenticated to false immediately to trigger redirect
+    state = state.copyWith(isAuthenticated: false, isLoading: false);
+    
+    try {
+      final authService = ref.read(authServiceProvider);
+      await authService.logout();
+    } catch (e) {
+      // Ignore errors during logout cleanup
+    }
   }
 }
 

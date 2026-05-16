@@ -9,6 +9,7 @@ import '../../features/auth/providers/admin_profile_provider.dart';
 import '../../features/support/providers/notification_provider.dart';
 import '../../features/vehicles/presentation/providers/logistics_booking_provider.dart';
 import '../../features/vehicles/domain/models/logistics_booking.dart';
+import '../../features/bookings/presentation/controllers/booking_list_controller.dart';
 
 class AdminScaffold extends ConsumerWidget {
   final Widget child;
@@ -24,7 +25,8 @@ class AdminScaffold extends ConsumerWidget {
       if (location.startsWith('/finance')) return 2;
       if (location.startsWith('/alerts')) return 3;
       if (location.startsWith('/settings')) return 4;
-      return 0;
+      if (location.startsWith('/vehicle')) return 0;
+      return 0; // Default to fleet
     }
 
     if (location.startsWith('/trips')) return 1;
@@ -99,7 +101,25 @@ class AdminScaffold extends ConsumerWidget {
       case 16:
         context.go('/bookings');
         break;
-      default:
+    }
+  }
+
+  void _onBottomNavTapped(int index, BuildContext context) {
+    switch (index) {
+      case 0:
+        context.go('/vehicle'); // Fleet is index 0 in bottom nav
+        break;
+      case 1:
+        context.go('/users');
+        break;
+      case 2:
+        context.go('/finance');
+        break;
+      case 3:
+        context.go('/alerts');
+        break;
+      case 4:
+        context.go('/settings');
         break;
     }
   }
@@ -156,7 +176,7 @@ class AdminScaffold extends ConsumerWidget {
                     ),
                     child: BottomNavigationBar(
                       currentIndex: currentIndex,
-                      onTap: (index) => _onItemTapped(index, context),
+                      onTap: (index) => _onBottomNavTapped(index, context),
                       backgroundColor: AppTheme.backgroundColorDark,
                       type: BottomNavigationBarType.fixed,
                       selectedItemColor: AppTheme.primaryColor,
@@ -224,8 +244,15 @@ class AdminScaffold extends ConsumerWidget {
     final bookingsAsync = ref.watch(logisticsBookingsProvider);
     final bookings = bookingsAsync.value ?? [];
 
+    // Ride bookings for "Trips List"
+    final rideBookingsAsync = ref.watch(bookingListControllerProvider);
+    final rideBookings = rideBookingsAsync.value?.bookings ?? [];
+
     int getCount(LogisticsBookingStatus status) =>
         bookings.where((b) => b.status == status).length;
+
+    int getRideCount(String status) =>
+        rideBookings.where((b) => b.status == status).length;
 
     int getPreTransitActiveCount() =>
         bookings.where((b) => b.status.isSidebarPreTransitActive).length;
@@ -276,12 +303,12 @@ class AdminScaffold extends ConsumerWidget {
                   isSelected: currentIndex == 1,
                   onTap: () => _onItemTapped(1, context),
                   subItems: [
-                    _SidebarSubItem(title: 'Pending Trips', count: 979, color: const Color(0xFF4ADE80)),
-                    _SidebarSubItem(title: 'Accepted Trips', count: 0, color: const Color(0xFFA855F7)),
-                    _SidebarSubItem(title: 'Reach Loc. Trips', count: 0, color: const Color(0xFFFB923C)),
-                    _SidebarSubItem(title: 'Start Ride Trips', count: 0, color: const Color(0xFFA855F7)),
-                    _SidebarSubItem(title: 'Completed Trips', count: 2, color: const Color(0xFF4ADE80)),
-                    _SidebarSubItem(title: 'Cancelled Trips', count: 0, color: const Color(0xFFF43F5E)),
+                    _SidebarSubItem(title: 'Pending Trips', count: getRideCount('pending'), color: const Color(0xFF4ADE80)),
+                    _SidebarSubItem(title: 'Accepted Trips', count: getRideCount('accepted'), color: const Color(0xFFA855F7)),
+                    _SidebarSubItem(title: 'Reach Loc. Trips', count: getRideCount('reached'), color: const Color(0xFFFB923C)),
+                    _SidebarSubItem(title: 'Start Ride Trips', count: getRideCount('started'), color: const Color(0xFFA855F7)),
+                    _SidebarSubItem(title: 'Completed Trips', count: getRideCount('completed'), color: const Color(0xFF4ADE80)),
+                    _SidebarSubItem(title: 'Cancelled Trips', count: getRideCount('cancelled'), color: const Color(0xFFF43F5E)),
                   ],
                 ),
                 _SidebarItem(
@@ -290,12 +317,12 @@ class AdminScaffold extends ConsumerWidget {
                   isSelected: currentIndex == 16,
                   onTap: () => _onItemTapped(16, context),
                 ),
-                _SidebarItem(
-                  icon: Icons.phone,
-                  title: 'Country Code',
-                  isSelected: currentIndex == 2,
-                  onTap: () => _onItemTapped(2, context),
-                ),
+                // _SidebarItem(
+                //   icon: Icons.phone,
+                //   title: 'Country Code',
+                //   isSelected: currentIndex == 2,
+                //   onTap: () => _onItemTapped(2, context),
+                // ),
                 _SidebarItem(
                   icon: Icons.pages,
                   title: 'Page',
@@ -350,12 +377,12 @@ class AdminScaffold extends ConsumerWidget {
                   isSelected: currentIndex == 11,
                   onTap: () => _onItemTapped(11, context),
                 ),
-                _SidebarItem(
-                  icon: Icons.supervisor_account_outlined,
-                  title: 'Supervisor Panel',
-                  isSelected: currentIndex == 14,
-                  onTap: () => _onItemTapped(14, context),
-                ),
+                // _SidebarItem(
+                //   icon: Icons.supervisor_account_outlined,
+                //   title: 'Supervisor Panel',
+                //   isSelected: currentIndex == 14,
+                //   onTap: () => _onItemTapped(14, context),
+                // ),
                 _SidebarItem(
                   icon: Icons.price_change_outlined,
                   title: 'Pricing Management',
@@ -423,31 +450,32 @@ class AdminScaffold extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 380,
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search ride ID, passenger, or driver',
-                hintStyle: const TextStyle(fontSize: 13),
-                prefixIcon: const Icon(Icons.search, size: 18),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: AppTheme.lineSoft),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: AppTheme.lineSoft),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-              ),
-            ),
-          ),
+          // SizedBox(
+          //   width: 380,
+          //   child: TextField(
+          //     decoration: InputDecoration(
+          //       hintText: 'Search ride ID, passenger, or driver',
+          //       hintStyle: const TextStyle(fontSize: 13),
+          //       prefixIcon: const Icon(Icons.search, size: 18),
+          //       filled: true,
+          //       fillColor: Colors.white,
+          //       border: OutlineInputBorder(
+          //         borderRadius: BorderRadius.circular(10),
+          //         borderSide: const BorderSide(color: AppTheme.lineSoft),
+          //       ),
+          //       enabledBorder: OutlineInputBorder(
+          //         borderRadius: BorderRadius.circular(10),
+          //         borderSide: const BorderSide(color: AppTheme.lineSoft),
+          //       ),
+          //       contentPadding: const EdgeInsets.symmetric(vertical: 0),
+          //     ),
+          //   ),
+          // ),
+        
           const Spacer(),
           IconButton(
             tooltip: 'Notifications',
-            onPressed: () {},
+            onPressed: () => context.go('/alerts'),
             icon: Badge(
               label: Text(unreadCount.toString()),
               isLabelVisible: unreadCount > 0,
@@ -460,16 +488,18 @@ class AdminScaffold extends ConsumerWidget {
             onPressed: () => context.go('/settings'),
             icon: const Icon(Icons.settings_outlined),
           ),
-          const SizedBox(width: 12),
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.person, size: 20),
-          ),
+          // const SizedBox(width: 12),
+          // Container(
+          //   width: 36,
+          //   height: 36,
+          //   decoration: BoxDecoration(
+          //     color: Colors.grey.shade300,
+          //     shape: BoxShape.circle,
+          //   ),
+          //   child: const Icon(Icons.person, size: 20),
+          // ),
+       
+       
         ],
       ),
     );
@@ -477,6 +507,7 @@ class AdminScaffold extends ConsumerWidget {
 
   Widget _buildDrawer(BuildContext context, WidgetRef ref, int currentIndex, int unreadCount) {
     return Drawer(
+      width: MediaQuery.of(context).size.width * 0.75,
       backgroundColor: AppTheme.backgroundColorDark,
       child: Column(
         children: [
@@ -511,140 +542,166 @@ class AdminScaffold extends ConsumerWidget {
               ),
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.dashboard_outlined,
-                color: AppTheme.textMutedLight),
-            title:
-                const Text('Dashboard', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.people_outline,
-                color: AppTheme.textMutedLight),
-            title: const Text('User Management',
-                style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/users');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.drive_eta_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Driver Management',
-                style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/drivers');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Finance & Pricing',
-                style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/finance');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Ride Queue',
-                style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/bookings');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: Stack(
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
               children: [
-                const Icon(Icons.notifications_outlined,
-                    color: AppTheme.textMutedLight),
-                if (unreadCount > 0)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(1),
-                      decoration: BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 12,
-                        minHeight: 12,
-                      ),
-                      child: Text(
-                        unreadCount.toString(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 8,
+                ListTile(
+                  leading: const Icon(Icons.dashboard_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Dashboard',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.people_outline,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('User Management',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/users');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.drive_eta_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Driver Management',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/drivers');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Finance & Pricing',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/finance');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Ride Queue',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/bookings');
+                    Navigator.pop(context);
+                  },
+                ),
+                // ListTile(
+                //   leading: const Icon(Icons.public_outlined,
+                //       color: AppTheme.textMutedLight),
+                //   title: const Text('Country Codes',
+                //       style: TextStyle(color: Colors.white)),
+                //   onTap: () {
+                //     context.go('/country-code');
+                //     Navigator.pop(context);
+                //   },
+                // ),
+               
+               
+                ListTile(
+                  leading: Stack(
+                    children: [
+                      const Icon(Icons.notifications_outlined,
+                          color: AppTheme.textMutedLight),
+                      if (unreadCount > 0)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(1),
+                            decoration: BoxDecoration(
+                              color: Colors.red,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 12,
+                              minHeight: 12,
+                            ),
+                            child: Text(
+                              unreadCount.toString(),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 8,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                    ],
                   ),
+                  title: const Text('Alerts & Support',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/alerts');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Settings',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/settings');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.local_shipping_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Logistics Management',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/logistics');
+                    Navigator.pop(context);
+                  },
+                ),
+                // ListTile(
+                //   leading: const Icon(Icons.manage_accounts_outlined,
+                //       color: AppTheme.textMutedLight),
+                //   title: const Text('Supervisor Panel',
+                //       style: TextStyle(color: Colors.white)),
+                //   onTap: () {
+                //     context.go('/supervisor');
+                //     Navigator.pop(context);
+                //   },
+                // ),
+               
+                ListTile(
+                  leading: const Icon(Icons.price_change_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Pricing Management',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/pricing');
+                    Navigator.pop(context);
+                  },
+                ),
+                // ListTile(
+                //   leading: const Icon(Icons.admin_panel_settings_outlined,
+                //       color: AppTheme.textMutedLight),
+                //   title: const Text('Super Admin Management',
+                //       style: TextStyle(color: Colors.white)),
+                //   onTap: () {
+                //     context.go('/super-admin');
+                //     Navigator.pop(context);
+                //   },
+                // ),
+            
+            
               ],
             ),
-            title:
-                const Text('Alerts & Support', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/alerts');
-              Navigator.pop(context);
-            },
           ),
-          ListTile(
-            leading: const Icon(Icons.settings_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Settings', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/settings');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.local_shipping_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Logistics Management', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/logistics');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.manage_accounts_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Supervisor Panel', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/supervisor');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.price_change_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Pricing Management', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/pricing');
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.admin_panel_settings_outlined,
-                color: AppTheme.textMutedLight),
-            title: const Text('Super Admin Management', style: TextStyle(color: Colors.white)),
-            onTap: () {
-              context.go('/super-admin');
-              Navigator.pop(context);
-            },
-          ),
-          const Spacer(),
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: ListTile(

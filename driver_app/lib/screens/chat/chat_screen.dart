@@ -104,31 +104,71 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.darkSurface,
         elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.pop(context)),
+        automaticallyImplyLeading: false, // Remove default back button
         title: Row(
           children: [
-            const CircleAvatar(backgroundColor: AppTheme.cabBlue, radius: 18, child: Icon(Icons.person, color: Colors.white, size: 20)),
-            const SizedBox(width: 12),
+            const CircleAvatar(
+              backgroundColor: AppTheme.cabBlue,
+              radius: 16,
+              child: Icon(Icons.person, color: Colors.white, size: 18),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(widget.receiverName, style: const TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700, fontSize: 15), overflow: TextOverflow.ellipsis),
-                  Row(children: [
-                    Text('ID: ${widget.receiverId.substring(0, widget.receiverId.length > 8 ? 8 : widget.receiverId.length)}', style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
-                    const SizedBox(width: 8),
-                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.neonGreen, shape: BoxShape.circle)),
-                    const SizedBox(width: 4),
-                    const Text('Online', style: TextStyle(color: AppTheme.neonGreen, fontSize: 11)),
-                  ]),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.receiverName,
+                      style: const TextStyle(
+                        color: AppTheme.darkTextPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'ID: ${widget.receiverId.substring(0, widget.receiverId.length > 8 ? 8 : widget.receiverId.length)}',
+                          style: const TextStyle(
+                            color: AppTheme.darkTextSecondary,
+                            fontSize: 10,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: AppTheme.neonGreen,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Text(
+                        'Online',
+                        style: TextStyle(color: AppTheme.neonGreen, fontSize: 10),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
           ],
         ),
         actions: [
-          IconButton(icon: const Icon(Icons.phone, color: AppTheme.neonGreen), onPressed: () {}),
-          const SizedBox(width: 8),
+          IconButton(
+            icon: const Icon(Icons.phone, color: AppTheme.neonGreen, size: 20),
+            onPressed: () {},
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(

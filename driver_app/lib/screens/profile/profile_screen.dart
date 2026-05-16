@@ -9,6 +9,7 @@ import '../../core/app_router.dart';
 import '../../features/driver/controllers/driver_providers.dart';
 import '../../features/driver/models/response/driver_profile_response.dart';
 import '../../core/network/api_state.dart';
+import '../wallet/wallet_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -36,7 +37,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: CustomScrollView(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: CustomScrollView(
         slivers: [
           // Profile header
           SliverToBoxAdapter(
@@ -102,12 +106,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              onPressed: () {
-                                // Navigator.pushNamed(context, AppRouter.editProfile, arguments: driver);
-                              },
-                              icon: Icon(Icons.edit_outlined, color: vehicleType.accentColor, size: 20),
-                            ),
+                            // IconButton(
+                            //   onPressed: () {
+                            //     // Navigator.pushNamed(context, AppRouter.editProfile, arguments: driver);
+                            //   },
+                            //   icon: Icon(Icons.edit_outlined, color: vehicleType.accentColor, size: 20),
+                            // ),
                           ],
                         ),
                       );
@@ -188,6 +192,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     decoration: BoxDecoration(color: Theme.of(context).cardTheme.color, borderRadius: BorderRadius.circular(20)),
                     child: Column(
                       children: [
+                        _buildArrowTile(Icons.account_balance_wallet_outlined, 'My Wallet', 'Check balance & history', AppTheme.earningsAmber, onTap: () {
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()));
+                        }),
+                        const Divider(height: 1, indent: 16, endIndent: 16),
                         _buildToggle('Dark Mode', Icons.dark_mode_outlined, AppTheme.earningsAmber, isDark, (v) => ref.read(themeProvider.notifier).toggle()),
                         const Divider(height: 1, indent: 16, endIndent: 16),
                         _buildToggle('Push Notifications', Icons.notifications_outlined, AppTheme.neonGreen, _notificationsEnabled, (v) => setState(() => _notificationsEnabled = v)),
@@ -233,7 +241,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ],
       ),
-    );
+      ))
+      );
   }
 
   Widget _buildProfileHeader(ApiState<DriverProfileResponseModel> state, VehicleType vehicleType, bool isDark) {
@@ -278,14 +287,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         const SizedBox(height: 4),
         Text(driver.phoneNumber, style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             _statPill(Icons.star, '${driver.rating}', AppTheme.earningsAmber),
-            const SizedBox(width: 12),
-            _statPill(Icons.directions_car, '${driver.totalRides} Trips', vehicleType.accentColor),
-            const SizedBox(width: 12),
-            _statPill(Icons.verified, driver.onboardingComplete ? 'Verified' : 'Pending', driver.onboardingComplete ? AppTheme.neonGreen : AppTheme.earningsAmber),
+            _statPill(Icons.directions_car, '${driver.totalRides} Trips',
+                vehicleType.accentColor),
+            _statPill(
+                Icons.verified,
+                driver.onboardingComplete ? 'Verified' : 'Pending',
+                driver.onboardingComplete
+                    ? AppTheme.neonGreen
+                    : AppTheme.earningsAmber),
           ],
         ),
       ],
@@ -294,12 +309,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _statPill(IconData icon, String label, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(25), border: Border.all(color: color.withValues(alpha: 0.2))),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(25),
+          border: Border.all(color: color.withValues(alpha: 0.2))),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: color, size: 14),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        Icon(icon, color: color, size: 12),
+        const SizedBox(width: 4),
+        Text(label,
+            style: TextStyle(
+                color: color, fontSize: 11, fontWeight: FontWeight.w700)),
       ]),
     );
   }
@@ -307,23 +327,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Text(title, style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1)),
+      child: Text(title,
+          style: const TextStyle(
+              color: AppTheme.darkTextSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1)),
     );
   }
 
-  Widget _buildDocRow(String name, String status, bool? uploaded, {bool isVerified = false}) {
-    final color = isVerified ? AppTheme.neonGreen : (uploaded == true ? AppTheme.earningsAmber : AppTheme.offlineRed);
-    final icon = isVerified ? Icons.verified : (uploaded == true ? Icons.check_circle : Icons.pending);
+  Widget _buildDocRow(String name, String status, bool? uploaded,
+      {bool isVerified = false}) {
+    final color = isVerified
+        ? AppTheme.neonGreen
+        : (uploaded == true ? AppTheme.earningsAmber : AppTheme.offlineRed);
+    final icon =
+        isVerified ? Icons.verified : (uploaded == true ? Icons.check_circle : Icons.pending);
     final statusText = isVerified ? 'Verified' : status;
 
     return Row(
       children: [
-        Icon(Icons.description_outlined, color: AppTheme.darkTextSecondary, size: 20),
-        const SizedBox(width: 12),
-        Expanded(child: Text(name, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500))),
-        Icon(icon, color: color, size: 16),
-        const SizedBox(width: 6),
-        Text(statusText, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+        Icon(Icons.description_outlined,
+            color: AppTheme.darkTextSecondary, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            name,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 12),
+              const SizedBox(width: 4),
+              Text(
+                statusText,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -336,16 +396,39 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildArrowTile(IconData icon, String label, String sub, Color color) {
+  Widget _buildArrowTile(IconData icon, String label, String sub, Color color, {VoidCallback? onTap}) {
     return ListTile(
-      leading: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: color, size: 18)),
-      title: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (sub.isNotEmpty) Text(sub, style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12)),
-        const SizedBox(width: 4),
-        const Icon(Icons.chevron_right, color: AppTheme.darkDivider, size: 18),
-      ]),
-      onTap: () {},
+      onTap: onTap ?? () {},
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: color, size: 18),
+      ),
+      title: Text(
+        label,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+      ),
+      subtitle: sub.isNotEmpty
+          ? Text(
+              sub,
+              style: const TextStyle(
+                color: AppTheme.darkTextSecondary,
+                fontSize: 11,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            )
+          : null,
+      trailing: const Icon(
+        Icons.chevron_right,
+        color: AppTheme.darkDivider,
+        size: 18,
+      ),
     );
   }
 }

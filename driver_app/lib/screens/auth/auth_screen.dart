@@ -540,16 +540,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                   onChanged: (_) => setState(() {}),
                                 ),
                                 const SizedBox(height: 8),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: () {},
-                                    child: const Text('Forgot Password?',
-                                        style: TextStyle(
-                                            color: AppTheme.neonGreen)),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
+                                // Align(
+                                //   alignment: Alignment.centerRight,
+                                //   child: TextButton(
+                                //     onPressed: () {},
+                                //     child: const Text('Forgot Password?',
+                                //         style: TextStyle(
+                                //             color: AppTheme.neonGreen)),
+                                //   ),
+                                // ),
+                                // const SizedBox(height: 8),
                                 SizedBox(
                                   width: double.infinity,
                                   height: 56,

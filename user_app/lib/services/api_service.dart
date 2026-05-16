@@ -21,10 +21,16 @@ class ApiService {
 
   Future<dynamic> get(String endpoint) async {
     final headers = await _getHeaders();
+    final url = '$baseUrl$endpoint';
+    
+    _logRequest('GET', url, headers, null);
+    
     final response = await http.get(
-      Uri.parse('$baseUrl$endpoint'),
+      Uri.parse(url),
       headers: headers,
     );
+    
+    _logResponse('GET', url, response);
     return _handleResponse(response);
   }
 
@@ -42,11 +48,17 @@ class ApiService {
 
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
     final headers = await _getHeaders();
+    final url = '$baseUrl$endpoint';
+    
+    _logRequest('POST', url, headers, body);
+    
     final response = await http.post(
-      Uri.parse('$baseUrl$endpoint'),
+      Uri.parse(url),
       headers: headers,
       body: jsonEncode(body),
     );
+    
+    _logResponse('POST', url, response);
     return _handleResponse(response);
   }
 
@@ -65,11 +77,17 @@ class ApiService {
 
   Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
     final headers = await _getHeaders();
+    final url = '$baseUrl$endpoint';
+    
+    _logRequest('PUT', url, headers, body);
+    
     final response = await http.put(
-      Uri.parse('$baseUrl$endpoint'),
+      Uri.parse(url),
       headers: headers,
       body: jsonEncode(body),
     );
+    
+    _logResponse('PUT', url, response);
     return _handleResponse(response);
   }
 
@@ -88,11 +106,32 @@ class ApiService {
 
   Future<dynamic> delete(String endpoint) async {
     final headers = await _getHeaders();
+    final url = '$baseUrl$endpoint';
+    
+    _logRequest('DELETE', url, headers, null);
+    
     final response = await http.delete(
-      Uri.parse('$baseUrl$endpoint'),
+      Uri.parse(url),
       headers: headers,
     );
+    
+    _logResponse('DELETE', url, response);
     return _handleResponse(response);
+  }
+
+  void _logRequest(String method, String url, Map<String, String> headers, dynamic body) {
+    print('\n[API REQUEST] 🚀');
+    print('--> $method $url');
+    print('Headers: $headers');
+    if (body != null) print('Body: ${jsonEncode(body)}');
+    print('-----------------------------------\n');
+  }
+
+  void _logResponse(String method, String url, http.Response response) {
+    print('\n[API RESPONSE] ✅');
+    print('<-- $method ${response.statusCode} $url');
+    print('Body: ${response.body}');
+    print('-----------------------------------\n');
   }
 
   dynamic _handleResponse(http.Response response) {

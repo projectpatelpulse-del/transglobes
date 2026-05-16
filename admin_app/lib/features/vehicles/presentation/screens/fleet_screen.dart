@@ -6,6 +6,7 @@ import '../../presentation/providers/vehicle_provider.dart';
 import '../../../../shared/widgets/network_avatar.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../widgets/add_vehicle_dialog.dart';
+import '../widgets/edit_vehicle_dialog.dart';
 
 class FleetScreen extends ConsumerStatefulWidget {
   const FleetScreen({super.key});
@@ -217,18 +218,20 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          GestureDetector(
-            onTap: () => Scaffold.of(context).openDrawer(),
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTheme.lineSoft),
+          if (MediaQuery.of(context).size.width < 900)
+            GestureDetector(
+              onTap: () => Scaffold.of(context).openDrawer(),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppTheme.lineSoft),
+                ),
+                child: const Icon(Icons.menu, color: AppTheme.textPrimaryDark, size: 20),
               ),
-              child: const Icon(Icons.menu, color: AppTheme.textPrimaryDark, size: 20),
             ),
-          ),
+          const SizedBox(width: 8),
           const Text(
             "Transglobe Fleet",
             style: TextStyle(
@@ -374,15 +377,76 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
     );
   }
 
+  void _showInsuranceFilterSheet(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Filter by Insurance",
+                style: TextStyle(
+                  color: AppTheme.textPrimaryDark,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _buildInsuranceFilterOption(ref, "All Insurance", InsuranceFilter.all),
+              _buildInsuranceFilterOption(ref, "Valid", InsuranceFilter.valid),
+              _buildInsuranceFilterOption(ref, "Expiring Soon", InsuranceFilter.expiringSoon),
+              _buildInsuranceFilterOption(ref, "Expired", InsuranceFilter.expired),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildInsuranceFilterOption(
+    WidgetRef ref,
+    String label,
+    InsuranceFilter filter,
+  ) {
+    final currentFilter = ref.watch(insuranceFilterProvider);
+    final isSelected = currentFilter == filter;
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label, style: const TextStyle(color: Colors.black)),
+      trailing: isSelected
+          ? const Icon(Icons.check, color: Color(0xFF135BEC))
+          : null,
+      onTap: () {
+        ref.read(insuranceFilterProvider.notifier).setFilter(filter);
+        Navigator.pop(context);
+      },
+    );
+  }
+
   Widget _buildFilterPills() {
     final statusFilter = ref.watch(statusFilterProvider);
     final needsInspection = ref.watch(needsInspectionProvider);
+    final insuranceFilter = ref.watch(insuranceFilterProvider);
 
     String statusLabel = "Status";
     if (statusFilter == VehicleStatus.active) statusLabel = "Active";
     if (statusFilter == VehicleStatus.inactive) statusLabel = "Inactive";
     if (statusFilter == VehicleStatus.maintenance) statusLabel = "Maintenance";
     if (statusFilter == VehicleStatus.expired) statusLabel = "Expired";
+
+    String insuranceLabel = "Insurance";
+    if (insuranceFilter == InsuranceFilter.valid) insuranceLabel = "Valid";
+    if (insuranceFilter == InsuranceFilter.expiringSoon) insuranceLabel = "Soon";
+    if (insuranceFilter == InsuranceFilter.expired) insuranceLabel = "Expired";
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -416,27 +480,31 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
               ),
             ),
           ),
-          /* Insurance filter placeholder for future expansion */
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            margin: const EdgeInsets.only(right: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: const [
-                Text(
-                  "Insurance",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+          GestureDetector(
+            onTap: () => _showInsuranceFilterSheet(context, ref),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                color: insuranceFilter != InsuranceFilter.all
+                    ? const Color(0xFF135BEC)
+                    : const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    insuranceLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                SizedBox(width: 8),
-                Icon(Icons.expand_more, color: Colors.white, size: 16),
-              ],
+                  const SizedBox(width: 8),
+                  const Icon(Icons.expand_more, color: Colors.white, size: 16),
+                ],
+              ),
             ),
           ),
           GestureDetector(
@@ -572,11 +640,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
                         ),
                         onPressed: () {
                           Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Edit action for ${vehicle.name}'),
-                            ),
-                          );
+                          _showEditVehicleDialog(context, vehicle);
                         },
                         child: const Text(
                           'Edit Vehicle',
@@ -632,6 +696,15 @@ class _FleetScreenState extends ConsumerState<FleetScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => const AddVehicleDialog(),
+    );
+  }
+
+  void _showEditVehicleDialog(BuildContext context, Vehicle vehicle) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => EditVehicleDialog(vehicle: vehicle),
     );
   }
 

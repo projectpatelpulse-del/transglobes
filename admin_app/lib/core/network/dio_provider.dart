@@ -6,7 +6,9 @@ import 'api_interceptor.dart';
 import 'deploy_hosts.dart';
 
 String _resolveAdminApiBaseUrl() {
-  const String prodUrl = 'https://api.transgloble.com/api/';
+  const String prodUrl = 
+  // 'http://localhost:8082/api/';
+  'https://api.transgloble.com/api/';
   // const String localUrl = 'http://localhost:8082/api/';
 
   if (isVpsDeployedWeb) {
@@ -43,7 +45,7 @@ final dioProvider = Provider<Dio>((ref) {
   );
 
   // Centralized Logger Interceptor for all APIs
-  dio.interceptors.add(ApiInterceptor());
+  dio.interceptors.add(ApiInterceptor(ref));
 
   return dio;
 });

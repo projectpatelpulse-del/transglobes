@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { verifyToken } = require('../middlewares/authMiddleware');
 const {
     createBooking,
     getUserBookings,
@@ -23,7 +24,7 @@ const {
 
 // 📥 Driver Interaction Flows
 // POST   /api/send-order-to-drivers        → Dispatcher sends order
-router.post('/send-order-to-drivers', (req, res, next) => {
+router.post('/send-order-to-drivers', verifyToken, (req, res, next) => {
     // This is basically a wrapper or a specific endpoint for the new flow
     const { assignDriver } = require('../controllers/logisticsBookingController');
     return assignDriver(req, res);
@@ -79,10 +80,11 @@ router.patch('/logistics-bookings/:id/railway-station', updateRailwayStation);
 
 // ─── PRD Compatibility Endpoints (/api/logistics/*) ─────────────────────────
 router.post('/logistics/estimate', estimateLogistics);
-router.post('/logistics/book', createBooking);
-router.get('/logistics/history', getLogisticsHistory);
+router.post('/logistics/book', verifyToken, createBooking);
+router.get('/logistics/history', verifyToken, getLogisticsHistory);
+router.get('/history', verifyToken, getLogisticsHistory); // Alias for user_app compatibility
 router.get('/logistics/goods-types', getGoodsTypes);
-router.get('/logistics/:id/track', trackLogisticsBooking);
+router.get('/logistics/:id/track', verifyToken, trackLogisticsBooking);
 router.post('/logistics/:id/cancel', cancelLogisticsBooking);
 router.post('/logistics/:id/accept-roadmap', acceptRoadmap);
 router.get('/logistics/:id', getBookingById);

@@ -18,6 +18,7 @@ import 'logistics_booking_screen.dart';
 import 'bus_booking_screen.dart';
 import 'bus_booking_screen.dart';
 import 'my_logistics_bookings_screen.dart';
+import 'login_screen.dart';
 import 'notifications_screen.dart';
 import '../services/rest_api_repository.dart';
 
@@ -1563,9 +1564,7 @@ class AccountTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authServiceProvider).currentUser;
-    final userProfileAsync = ref.watch(userProfileProvider);
-    final userPhone = user?.phoneNumber ?? "+91 98765 43210";
+    final fullProfileAsync = ref.watch(fullUserProfileProvider);
 
     return Scaffold(
       backgroundColor: context.theme.scaffoldBackgroundColor,
@@ -1577,112 +1576,107 @@ class AccountTab extends ConsumerWidget {
             children: [
               const SizedBox(height: 24),
               // Profile Header
-              Row(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              fullProfileAsync.when(
+                data: (user) {
+                  final userName = user?.name ?? "Transglobal User";
+                  final userPhone = user?.phoneNumber ?? "No Phone";
+
+                  return Row(
                     children: [
-                      userProfileAsync.when(
-                        data: (userName) => Text(
-                          userName,
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: context.colors.textPrimary,
-                          ),
-                        ),
-                        loading: () => const SizedBox(
-                          height: 28,
-                          width: 28,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        error: (err, stack) => Text(
-                          user?.displayName ?? "Transglobal User",
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: context.colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.theme.primaryColor.withOpacity(
-                                0.1,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              userName,
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                color: context.colors.textPrimary,
                               ),
-                              borderRadius: BorderRadius.circular(20),
                             ),
-                            child: Row(
+                            const SizedBox(height: 4),
+                            Row(
                               children: [
-                                Icon(
-                                  Icons.star,
-                                  size: 14,
-                                  color: context.theme.primaryColor,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: context.theme.primaryColor.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.star,
+                                        size: 14,
+                                        color: context.theme.primaryColor,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        "4.8 Rating",
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: context.theme.primaryColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(width: 4),
+                                const SizedBox(width: 8),
                                 Text(
-                                  "4.8 Rating",
+                                  userPhone,
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: context.theme.primaryColor,
+                                    color: context.colors.textSecondary,
+                                    fontSize: 13,
                                   ),
                                 ),
                               ],
                             ),
+                          ],
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const ProfileScreen(),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            userPhone,
-                            style: TextStyle(
-                              color: context.colors.textSecondary,
-                              fontSize: 13,
+                        ),
+                        child: Hero(
+                          tag: 'profile_pic',
+                          child: Container(
+                            width: 70,
+                            height: 70,
+                            decoration: BoxDecoration(
+                              color: context.theme.primaryColor.withOpacity(0.1),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: context.theme.primaryColor,
+                                width: 2,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.person,
+                              size: 40,
+                              color: context.theme.primaryColor,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ],
-                  ),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ProfileScreen(),
-                      ),
-                    ),
-                    child: Hero(
-                      tag: 'profile_pic',
-                      child: Container(
-                        width: 70,
-                        height: 70,
-                        decoration: BoxDecoration(
-                          color: context.theme.primaryColor.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: context.theme.primaryColor,
-                            width: 2,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.person,
-                          size: 40,
-                          color: context.theme.primaryColor,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  );
+                },
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: CircularProgressIndicator(),
+                ),
+                error: (err, stack) => const Text("Error loading profile"),
               ),
-
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
 
               // Profile Completion Card
               Container(
@@ -2060,9 +2054,37 @@ class AccountTab extends ConsumerWidget {
                   Icons.logout,
                   "Logout",
                   () async {
+                    // 1. Capture references BEFORE any async gaps
                     final authService = ref.read(authServiceProvider);
                     final authCtrl = ref.read(authControllerProvider.notifier);
-                    await authCtrl.logout('user-device-id', authService: authService);
+
+                    // 2. Show confirmation dialog
+                    // We don't need to manually navigate to LoginScreen because 
+                    // AuthWrapper in main.dart watches the auth state.
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text("Logout"),
+                        content: const Text("Are you sure you want to exit?"),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text("Cancel"),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text("Logout", style: TextStyle(color: Colors.red)),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (confirm == true) {
+                      // 3. Perform logout
+                      // The AuthWrapper will automatically switch to LoginScreen
+                      // once this call updates the state.
+                      await authCtrl.logout('user-device-id', authService: authService);
+                    }
                   },
                   isDestructive: true,
                 ),

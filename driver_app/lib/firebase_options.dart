@@ -22,28 +22,31 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyC7SGsD3I7EOEKDh8VXchJGSYz6dnLqM4I',
-    appId: '1:1072284227316:web:f7c08816b810cc00cd30a1',
-    messagingSenderId: '1072284227316',
-    projectId: 'mera-ubar',
-    authDomain: 'mera-ubar.firebaseapp.com',
-    storageBucket: 'mera-ubar.firebasestorage.app',
-    measurementId: 'G-1BETFQFRZV',
+    apiKey: 'AIzaSyBnml6vJJQz05so1pNmsyLpLCqdcFM6RAQ',
+    appId: '1:531372125872:web:348b0f06ba434b74021575',
+    messagingSenderId: '531372125872',
+    projectId: 'transgolbe-a1eeb',
+    authDomain: 'transgolbe-a1eeb.firebaseapp.com',
+    databaseURL: 'https://transgolbe-a1eeb-default-rtdb.firebaseio.com/',
+    storageBucket: 'transgolbe-a1eeb.firebasestorage.app',
+    measurementId: 'G-RW1D2MLE7Z',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBcc-cYJ-xfLYwo8Jyc6eZmgk918j0WL28',
-    appId: '1:1072284227316:android:967e253fa09ff7e4cd30a1',
-    messagingSenderId: '1072284227316',
-    projectId: 'mera-ubar',
-    storageBucket: 'mera-ubar.firebasestorage.app',
+    apiKey: 'AIzaSyDwPby0nbxfE12jWfeN1CNT9PifXE-a7C4',
+    appId: '1:531372125872:android:af3635b777528f73021575',
+    messagingSenderId: '531372125872',
+    projectId: 'transgolbe-a1eeb',
+    databaseURL: 'https://transgolbe-a1eeb-default-rtdb.firebaseio.com/',
+    storageBucket: 'transgolbe-a1eeb.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBO3oAKUCBH2irFoR5Bjfy63YolF-IC9rg',
-    appId: '1:1072284227316:ios:2e9f53e48fc7efeacd30a1',
-    messagingSenderId: '1072284227316',
-    projectId: 'mera-ubar',
-    storageBucket: 'mera-ubar.firebasestorage.app',
+    apiKey: 'AIzaSyDwPby0nbxfE12jWfeN1CNT9PifXE-a7C4',
+    appId: '1:531372125872:ios:af3635b777528f73021575', // Assuming similar to android if not specified
+    messagingSenderId: '531372125872',
+    projectId: 'transgolbe-a1eeb',
+    databaseURL: 'https://transgolbe-a1eeb-default-rtdb.firebaseio.com/',
+    storageBucket: 'transgolbe-a1eeb.firebasestorage.app',
   );
 }

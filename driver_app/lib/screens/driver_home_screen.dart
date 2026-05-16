@@ -30,14 +30,17 @@ class DriverStatusNotifier extends Notifier<DriverStatus> {
   void set(DriverStatus value) {
     if (state == value) return;
     state = value;
-    
+
     // Sync with backend service using new controller
     final isOnline = value != DriverStatus.offline;
-    ref.read(updateDriverStatusControllerProvider.notifier).updateOnlineStatus(isOnline);
+    ref
+        .read(updateDriverStatusControllerProvider.notifier)
+        .updateOnlineStatus(isOnline);
   }
 }
 
-final driverStatusProvider = NotifierProvider<DriverStatusNotifier, DriverStatus>(
+final driverStatusProvider =
+    NotifierProvider<DriverStatusNotifier, DriverStatus>(
   DriverStatusNotifier.new,
 );
 
@@ -58,7 +61,8 @@ class CurrentRideRequestNotifier extends Notifier<Map<String, dynamic>?> {
   void setRide(Map<String, dynamic>? data) => state = data;
 }
 
-final currentRideRequestProvider = NotifierProvider<CurrentRideRequestNotifier, Map<String, dynamic>?>(
+final currentRideRequestProvider =
+    NotifierProvider<CurrentRideRequestNotifier, Map<String, dynamic>?>(
   CurrentRideRequestNotifier.new,
 );
 
@@ -131,7 +135,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
         final driverProfile = next.data!;
         final socketService = ref.read(socketServiceProvider);
         socketService.connect(driverProfile.id, name: driverProfile.name);
-        
+
         _connectionSub?.cancel();
         _connectionSub = socketService.connectionSuccessStream.listen((data) {
           if (mounted) {
@@ -151,13 +155,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     // Listen to changes in the pendingBookingsProvider (POLLING results)
     ref.listenManual(pendingBookingsProvider, (previous, next) {
       try {
-        if (next.isNotEmpty && ref.read(driverStatusProvider) == DriverStatus.available) {
+        if (next.isNotEmpty &&
+            ref.read(driverStatusProvider) == DriverStatus.available) {
           final currentRequest = ref.read(currentRideRequestProvider);
           if (currentRequest == null) {
             final firstRide = next[0]; // Safe index access
-            
-            print("🔍 [DEBUG] Polling handler activated for ride: ${firstRide.id}");
-            
+
+            print(
+                "🔍 [DEBUG] Polling handler activated for ride: ${firstRide.id}");
+
             ref.read(currentRideRequestProvider.notifier).setRide({
               'id': firstRide.id,
               'userName': firstRide.userName,
@@ -186,7 +192,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     // Initial connection attempt if profile is already there
     final profileState = ref.read(driverProfileControllerProvider);
     if (profileState.status == ApiStatus.success && profileState.data != null) {
-      ref.read(socketServiceProvider).connect(profileState.data!.id, name: profileState.data!.name);
+      ref
+          .read(socketServiceProvider)
+          .connect(profileState.data!.id, name: profileState.data!.name);
     } else {
       // Fetch profile if not already loaded
       ref.read(driverProfileControllerProvider.notifier).getDriverProfile();
@@ -202,7 +210,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       _newRideSub?.cancel();
       _newRideSub = socketService.newRideStream.listen((data) {
         print("Driver App Received New Ride Request: $data");
-        
+
         try {
           // Use the central mapper to handle status, etc. correctly
           final newBooking = BookingModel.fromJson(data);
@@ -212,8 +220,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
 
           // Only show the Request Overlay if driver is Online/Available
           if (ref.read(driverStatusProvider) == DriverStatus.available) {
-             ref.read(currentRideRequestProvider.notifier).setRide(data);
-             ref.read(showRequestProvider.notifier).show();
+            ref.read(currentRideRequestProvider.notifier).setRide(data);
+            ref.read(showRequestProvider.notifier).show();
           }
         } catch (e) {
           print("Error processing new ride: $e");
@@ -224,7 +232,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       _rideAssignedSub = socketService.rideAssignedStream.listen((data) {
         final currentRide = ref.read(currentRideRequestProvider);
         if (currentRide != null && currentRide['id'] == data['rideId']) {
-          print("Hiding ride request card as it was assigned to another driver");
+          print(
+              "Hiding ride request card as it was assigned to another driver");
           ref.read(showRequestProvider.notifier).hide();
           ref.read(currentRideRequestProvider.notifier).setRide(null);
         }
@@ -239,7 +248,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
           final updatedRide = Map<String, dynamic>.from(currentRide);
           updatedRide['fare'] = data['newFare'];
           ref.read(currentRideRequestProvider.notifier).setRide(updatedRide);
-          
+
           // Also update in BookingNotifier
           final newFareVal = data['newFare'];
           double newFareDouble = 0.0;
@@ -248,9 +257,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
           } else if (newFareVal is String) {
             newFareDouble = double.tryParse(newFareVal) ?? 0.0;
           }
-          
-          ref.read(bookingProvider.notifier).updateBookingFare(data['rideId'], newFareDouble);
-          
+
+          ref
+              .read(bookingProvider.notifier)
+              .updateBookingFare(data['rideId'], newFareDouble);
+
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -312,16 +323,19 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     ).listen((position) {
       if (mounted) {
         setState(() => _currentPosition = position);
-        
+
         // Polling: Update location on backend if trip is in progress
         final currentBooking = ref.read(currentActiveBookingProvider);
         if (currentBooking != null && currentBooking.status == 'ongoing') {
-          ref.read(driverRepositoryProvider).updateLiveLocation(UpdateLocationRequest(
-            lat: position.latitude,
-            lng: position.longitude,
-            heading: position.heading,
-            bookingId: currentBooking.id,
-          )).catchError((e) => debugPrint("Location sync error: $e"));
+          ref
+              .read(driverRepositoryProvider)
+              .updateLiveLocation(UpdateLocationRequest(
+                lat: position.latitude,
+                lng: position.longitude,
+                heading: position.heading,
+                bookingId: currentBooking.id,
+              ))
+              .catchError((e) => debugPrint("Location sync error: $e"));
         }
       }
     });
@@ -343,17 +357,25 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.darkSurface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => Container(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Set Your Status', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Set Your Status',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
-            _statusOption(DriverStatus.available, 'Available', 'Receive new booking requests', AppTheme.neonGreen),
-            _statusOption(DriverStatus.busy, 'Busy', 'Finish current tasks first', AppTheme.earningsAmber),
-            _statusOption(DriverStatus.offline, 'Offline', 'Go off duty', AppTheme.offlineRed),
+            _statusOption(DriverStatus.available, 'Available',
+                'Receive new booking requests', AppTheme.neonGreen),
+            _statusOption(DriverStatus.busy, 'Busy',
+                'Finish current tasks first', AppTheme.earningsAmber),
+            _statusOption(DriverStatus.offline, 'Offline', 'Go off duty',
+                AppTheme.offlineRed),
             const SizedBox(height: 12),
           ],
         ),
@@ -361,18 +383,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     );
   }
 
-  Widget _statusOption(DriverStatus status, String title, String sub, Color color) {
+  Widget _statusOption(
+      DriverStatus status, String title, String sub, Color color) {
     return ListTile(
       onTap: () {
         Navigator.pop(context);
         ref.read(driverStatusProvider.notifier).set(status);
         if (status == DriverStatus.available) {
           _onlineBannerController.forward();
-          Future.delayed(const Duration(seconds: 3), () {
-            if (mounted && ref.read(driverStatusProvider) == DriverStatus.available) {
-              ref.read(showRequestProvider.notifier).show();
-            }
-          });
         } else {
           _onlineBannerController.reverse();
           ref.read(showRequestProvider.notifier).hide();
@@ -380,11 +398,22 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       },
       leading: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
-        child: Icon(status == DriverStatus.available ? Icons.check_circle : (status == DriverStatus.busy ? Icons.schedule : Icons.power_settings_new), color: color, size: 24),
+        decoration: BoxDecoration(
+            color: color.withOpacity(0.1), shape: BoxShape.circle),
+        child: Icon(
+            status == DriverStatus.available
+                ? Icons.check_circle
+                : (status == DriverStatus.busy
+                    ? Icons.schedule
+                    : Icons.power_settings_new),
+            color: color,
+            size: 24),
       ),
-      title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      subtitle: Text(sub, style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12)),
+      title: Text(title,
+          style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold)),
+      subtitle: Text(sub,
+          style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12)),
       trailing: const Icon(Icons.chevron_right, color: Colors.white24),
     );
   }
@@ -474,28 +503,26 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                     Row(
                       children: [
                         _buildProfileAvatar(driverProfileState),
-                        const SizedBox(width: 12),
+                        const Spacer(),
                         StatusChip(
                           status: status,
                           onTap: _toggleOnlineStatus,
                         ),
-                        const Spacer(),
-                        _buildNotificationBell(),
                       ],
                     ),
                     const SizedBox(height: 12),
                     const VehicleTypeSelector(),
-                    const SizedBox(height: 10),
-                    const VehicleSubOptions(),
+                    // const SizedBox(height: 10),
+                    // const VehicleSubOptions(),
                   ],
                 ),
               ),
             ),
 
-            // ONLINE STATUS BANNER
+            // ONLINE STATUS BANNER (Moved to bottom for clean look)
             if (isOnline)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 225,
+                bottom: 20,
                 left: 0,
                 right: 0,
                 child: Center(
@@ -519,13 +546,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
               ),
 
             // EARNINGS DASHBOARD
-            if (isOnline && !showRequest)
-              const Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: EarningsDashboard(),
-              ),
+            // if (isOnline && !showRequest)
+            //   const Positioned(
+            //     bottom: 0,
+            //     left: 0,
+            //     right: 0,
+            //     child: EarningsDashboard(),
+            //   ),
 
             // RIDE REQUEST CARD
             if (isOnline && showRequest)
@@ -538,20 +565,25 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   adminId: '69a022ae5b6a588bae493d9d', // Default Admin Gaurav
                   adminName: 'Gaurav (Admin)',
                   onAccept: (fare) async {
-                    final profileState = ref.read(driverProfileControllerProvider);
+                    final profileState =
+                        ref.read(driverProfileControllerProvider);
                     if (profileState.data == null) return;
 
                     final rideData = ref.read(currentRideRequestProvider);
                     if (rideData != null) {
                       try {
                         // Call backend to accept the ride
-                        await ref.read(driverServiceProvider).acceptRide(rideData['id'], fare: fare);
+                        await ref
+                            .read(driverServiceProvider)
+                            .acceptRide(rideData['id'], fare: fare);
                         // Update local state
-                        ref.read(bookingProvider.notifier).acceptBooking(rideData['id']);
-                        
+                        ref
+                            .read(bookingProvider.notifier)
+                            .acceptBooking(rideData['id']);
+
                         // Hide request and navigate to detail
                         ref.read(showRequestProvider.notifier).hide();
-                        
+
                         if (!context.mounted) return;
                         Navigator.push(
                           context,
@@ -574,20 +606,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                 ),
               ),
 
-            // MY LOCATION FAB
+            // CURRENT LOCATION BUTTON (Fixed & Repositioned)
             Positioned(
               right: 16,
-              bottom: isOnline ? (showRequest ? 340 : 380) : 110,
-              child: _buildLocationFab(),
-            ),
-
-            // GO OFFLINE FAB
-            if (isOnline)
-              Positioned(
-                right: 16,
-                bottom: isOnline ? (showRequest ? 390 : 430) : 160,
-                child: _buildGoOfflineFab(),
+              bottom: isOnline ? 100 : 40,
+              child: _buildActionFab(
+                _isLoading ? Icons.hourglass_empty : Icons.my_location,
+                _getCurrentLocation,
+                color: _isLoading ? AppTheme.darkTextSecondary : AppTheme.neonGreen,
               ),
+            ),
           ],
         ),
       ),
@@ -595,7 +623,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   }
 
   Widget _buildDriverMarker(DriverStatus status, VehicleType vehicleType) {
-    final color = status == DriverStatus.available ? AppTheme.neonGreen : (status == DriverStatus.busy ? AppTheme.earningsAmber : vehicleType.accentColor);
+    final color = status == DriverStatus.available
+        ? AppTheme.neonGreen
+        : (status == DriverStatus.busy
+            ? AppTheme.earningsAmber
+            : vehicleType.accentColor);
     return AnimatedBuilder(
       animation: _glowAnim,
       builder: (context, child) {
@@ -631,7 +663,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   ),
                   shape: BoxShape.circle,
                   boxShadow: [
-                    BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 8),
+                    BoxShadow(
+                        color: color.withValues(alpha: 0.5), blurRadius: 8),
                   ],
                 ),
                 child: Icon(vehicleType.icon, color: Colors.white, size: 18),
@@ -643,7 +676,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     );
   }
 
-  Widget _buildProfileAvatar(ApiState<DriverProfileResponseModel> driverProfileState) {
+  Widget _buildProfileAvatar(
+      ApiState<DriverProfileResponseModel> driverProfileState) {
     return Builder(
       builder: (ctx) => GestureDetector(
         onTap: () => Scaffold.of(ctx).openDrawer(),
@@ -652,7 +686,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
           decoration: BoxDecoration(
             color: AppTheme.darkCard.withValues(alpha: 0.92),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: AppTheme.darkDivider.withValues(alpha: 0.5)),
+            border:
+                Border.all(color: AppTheme.darkDivider.withValues(alpha: 0.5)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.3),
@@ -666,7 +701,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
               CircleAvatar(
                 radius: 16,
                 backgroundColor: AppTheme.neonGreen.withValues(alpha: 0.2),
-                child: const Icon(Icons.person, color: AppTheme.neonGreen, size: 18),
+                child: const Icon(Icons.person,
+                    color: AppTheme.neonGreen, size: 18),
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -675,7 +711,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (driverProfileState.status == ApiStatus.loading)
-                      const Text('...', style: TextStyle(fontSize: 12, color: AppTheme.darkTextSecondary))
+                      const Text('...',
+                          style: TextStyle(
+                              fontSize: 10, color: AppTheme.darkTextSecondary))
                     else if (driverProfileState.data != null)
                       Text(
                         driverProfileState.data!.name,
@@ -683,20 +721,28 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                         maxLines: 1,
                         style: const TextStyle(
                           color: AppTheme.darkTextPrimary,
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       )
                     else
-                      const Text('Driver', style: TextStyle(fontSize: 12, color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700)),
+                      const Text('Driver',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.darkTextPrimary,
+                              fontWeight: FontWeight.w700)),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.star, size: 10, color: AppTheme.earningsAmber),
+                        const Icon(Icons.star,
+                            size: 8, color: AppTheme.earningsAmber),
                         const SizedBox(width: 2),
                         Text(
                           driverProfileState.data?.rating.toString() ?? '4.9',
-                          style: const TextStyle(fontSize: 10, color: AppTheme.earningsAmber, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                              fontSize: 9,
+                              color: AppTheme.earningsAmber,
+                              fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -704,7 +750,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.menu, color: AppTheme.darkTextSecondary, size: 16),
+              const Icon(Icons.menu,
+                  color: AppTheme.darkTextSecondary, size: 16),
               const SizedBox(width: 2),
             ],
           ),
@@ -726,7 +773,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       ),
       child: Stack(
         children: [
-          const Icon(Icons.notifications_outlined, color: AppTheme.darkTextPrimary, size: 20),
+          const Icon(Icons.notifications_outlined,
+              color: AppTheme.darkTextPrimary, size: 20),
           Positioned(
             top: 0,
             right: 0,
@@ -761,7 +809,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: AppTheme.neonGreen.withValues(alpha: 0.15 * _pulseAnim.value),
+                      color: AppTheme.neonGreen
+                          .withValues(alpha: 0.15 * _pulseAnim.value),
                       blurRadius: 50,
                       spreadRadius: 20,
                     ),
@@ -802,7 +851,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                         child: const Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.power_settings_new, color: Colors.white, size: 32),
+                            Icon(Icons.power_settings_new,
+                                color: Colors.white, size: 32),
                             SizedBox(height: 2),
                             Text(
                               'GO',
@@ -822,7 +872,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
               ),
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 decoration: BoxDecoration(
                   color: AppTheme.darkCard.withValues(alpha: 0.8),
                   borderRadius: BorderRadius.circular(20),
@@ -874,7 +925,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
               width: 8,
               height: 8,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.5 + _glowAnim.value * 0.5),
+                color:
+                    Colors.white.withValues(alpha: 0.5 + _glowAnim.value * 0.5),
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
@@ -911,181 +963,179 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
     );
   }
 
-  Widget _buildLocationFab() {
+  Widget _buildActionFab(IconData icon, VoidCallback onTap, {Color? color}) {
+    final themeColor = color ?? AppTheme.darkTextPrimary;
     return Container(
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: AppTheme.darkCard.withValues(alpha: 0.92),
         shape: BoxShape.circle,
-        border: Border.all(color: AppTheme.darkDivider.withValues(alpha: 0.5)),
+        border: Border.all(color: themeColor.withValues(alpha: 0.2)),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 12),
         ],
       ),
       child: IconButton(
-        onPressed: _getCurrentLocation,
-        icon: const Icon(Icons.my_location, color: AppTheme.darkTextPrimary, size: 20),
+        onPressed: onTap,
+        icon: Icon(icon, color: themeColor, size: 20),
       ),
     );
   }
+}
 
-  Widget _buildGoOfflineFab() {
-    return GestureDetector(
-      onTap: _toggleOnlineStatus,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.offlineRed.withValues(alpha: 0.15),
-          shape: BoxShape.circle,
-          border: Border.all(color: AppTheme.offlineRed.withValues(alpha: 0.4)),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.offlineRed.withValues(alpha: 0.2),
-              blurRadius: 12,
-            ),
-          ],
-        ),
-        child: const Icon(Icons.power_settings_new, color: AppTheme.offlineRed, size: 22),
+Widget _buildDrawer(ApiState<DriverProfileResponseModel> driverProfileState,
+    VehicleType vehicleType) {
+  return Drawer(
+    backgroundColor: AppTheme.darkSurface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.only(
+        topRight: Radius.circular(24),
+        bottomRight: Radius.circular(24),
       ),
-    );
-  }
-
-  Widget _buildDrawer(ApiState<DriverProfileResponseModel> driverProfileState, VehicleType vehicleType) {
-    return Drawer(
-      backgroundColor: AppTheme.darkSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topRight: Radius.circular(24),
-          bottomRight: Radius.circular(24),
-        ),
-      ),
-      child: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    vehicleType.accentColor.withValues(alpha: 0.15),
-                    AppTheme.darkCard,
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: vehicleType.accentColor.withValues(alpha: 0.2),
-                ),
+    ),
+    child: SafeArea(
+      child: Column(
+        children: [
+          Container(
+            margin: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  vehicleType.accentColor.withValues(alpha: 0.15),
+                  AppTheme.darkCard,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: vehicleType.accentColor.withValues(alpha: 0.5),
-                        width: 2,
-                      ),
-                    ),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: vehicleType.accentColor.withOpacity(0.2),
-                      child: const Icon(Icons.person, color: Colors.white),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: vehicleType.accentColor.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: vehicleType.accentColor.withValues(alpha: 0.5),
+                      width: 2,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (driverProfileState.status == ApiStatus.loading)
-                          const Text('...', style: TextStyle(color: Colors.white))
-                        else if (driverProfileState.data != null)
-                          Text(
-                            driverProfileState.data!.name,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                          )
-                        else
-                          const Text('Driver Name', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: vehicleType.accentColor.withOpacity(0.2),
+                    child: const Icon(Icons.person, color: Colors.white),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (driverProfileState.status == ApiStatus.loading)
+                        const Text('...', style: TextStyle(color: Colors.white))
+                      else if (driverProfileState.data != null)
                         Text(
-                          'Gold Member',
-                          style: TextStyle(color: AppTheme.earningsAmber, fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
+                          driverProfileState.data!.name,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16),
+                        )
+                      else
+                        const Text('Driver Name',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16)),
+                      Text(
+                        'Gold Member',
+                        style: TextStyle(
+                            color: AppTheme.earningsAmber,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  _drawerItem(Icons.history, 'Trips History', () {}),
-                  _drawerItem(Icons.account_balance_wallet, 'Wallet', () {}),
-                  _drawerItem(Icons.star, 'Ratings', () {}),
-                  _drawerItem(Icons.help_outline, 'Support', () {}),
-                  _drawerItem(Icons.settings, 'Settings', () {}),
-                  const Divider(color: AppTheme.darkDivider, indent: 20, endIndent: 20, height: 40),
-                  _drawerItem(Icons.logout, 'Log Out', () {}),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _drawerItem(IconData icon, String title, VoidCallback onTap) {
-    return ListTile(
-      onTap: onTap,
-      leading: Icon(icon, color: AppTheme.darkTextSecondary, size: 22),
-      title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
-      trailing: const Icon(Icons.chevron_right, color: Colors.white10, size: 18),
-    );
-  }
-}
-
-class VehicleSubOptions extends StatelessWidget {
-  const VehicleSubOptions({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        itemCount: 4,
-        itemBuilder: (context, index) {
-          final labels = ['Daily', 'Rentals', 'Outstation', 'Prime'];
-          final isSelected = index == 0;
-          return Container(
-            margin: const EdgeInsets.only(right: 12),
-            child: FilterChip(
-              label: Text(labels[index]),
-              selected: isSelected,
-              onSelected: (_) {},
-              backgroundColor: AppTheme.darkCard,
-              selectedColor: AppTheme.neonGreen.withOpacity(0.2),
-              checkmarkColor: AppTheme.neonGreen,
-              labelStyle: TextStyle(
-                color: isSelected ? AppTheme.neonGreen : AppTheme.darkTextSecondary,
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(
-                  color: isSelected ? AppTheme.neonGreen.withOpacity(0.5) : AppTheme.darkDivider,
                 ),
-              ),
+              ],
             ),
-          );
-        },
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                _drawerItem(Icons.history, 'Trips History', () {}),
+                _drawerItem(Icons.account_balance_wallet, 'Wallet', () {}),
+                _drawerItem(Icons.star, 'Ratings', () {}),
+                _drawerItem(Icons.help_outline, 'Support', () {}),
+                _drawerItem(Icons.settings, 'Settings', () {}),
+                const Divider(
+                    color: AppTheme.darkDivider,
+                    indent: 20,
+                    endIndent: 20,
+                    height: 40),
+                _drawerItem(Icons.logout, 'Log Out', () {}),
+              ],
+            ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
+
+Widget _drawerItem(IconData icon, String title, VoidCallback onTap) {
+  return ListTile(
+    onTap: onTap,
+    leading: Icon(icon, color: AppTheme.darkTextSecondary, size: 22),
+    title: Text(title,
+        style: const TextStyle(
+            color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+    trailing: const Icon(Icons.chevron_right, color: Colors.white10, size: 18),
+  );
+}
+
+// class VehicleSubOptions extends StatelessWidget {
+//   const VehicleSubOptions({super.key});
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return SizedBox(
+//       height: 48,
+//       child: ListView.builder(
+//         scrollDirection: Axis.horizontal,
+//         itemCount: 4,
+//         itemBuilder: (context, index) {
+//           final labels = ['Daily', 'Rentals', 'Outstation', 'Prime'];
+//           final isSelected = index == 0;
+//           return Container(
+//             margin: const EdgeInsets.only(right: 12),
+//             child: FilterChip(
+//               label: Text(labels[index]),
+//               selected: isSelected,
+//               onSelected: (_) {},
+//               backgroundColor: AppTheme.darkCard,
+//               selectedColor: AppTheme.neonGreen.withOpacity(0.2),
+//               checkmarkColor: AppTheme.neonGreen,
+//               labelStyle: TextStyle(
+//                 color: isSelected ? AppTheme.neonGreen : AppTheme.darkTextSecondary,
+//                 fontSize: 12,
+//                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+//               ),
+//               shape: RoundedRectangleBorder(
+//                 borderRadius: BorderRadius.circular(20),
+//                 side: BorderSide(
+//                   color: isSelected ? AppTheme.neonGreen.withOpacity(0.5) : AppTheme.darkDivider,
+//                 ),
+//               ),
+//             ),
+//           );
+//         },
+//       ),
+//     );
+//   }
+// }

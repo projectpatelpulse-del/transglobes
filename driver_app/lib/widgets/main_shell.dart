@@ -53,9 +53,7 @@ class MainShell extends ConsumerWidget {
 
         final screens = [
           const DriverHomeScreen(),
-          const BookingsScreen(filterVehicleType: 'cab'),
-          const BookingsScreen(filterVehicleType: 'bus'),
-          const BookingsScreen(filterVehicleType: 'truck'),
+          const BookingsScreen(),
           const EarningsScreen(),
           ChatScreen(
             receiverId: '69a2de748ab6043cb46fb7e2', // Admin ID
@@ -67,59 +65,59 @@ class MainShell extends ConsumerWidget {
 
         return Scaffold(
           backgroundColor: AppTheme.darkBg,
-          appBar: AppBar(
-            backgroundColor: AppTheme.darkSurface,
-            elevation: 0,
-            title: Text(_getTitle(currentTab)),
-            centerTitle: true,
-            actions: [
-              // Manual Sync / Alarm Button
-              Stack(
-                alignment: Alignment.topRight,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.sync_problem_outlined, color: AppTheme.neonGreen),
-                    tooltip: 'Sync Bookings', 
-                    onPressed: () {
-                      ref.read(bookingProvider.notifier).fetchBookings();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Refreshing bookings...'), duration: Duration(seconds: 1), behavior: SnackBarBehavior.floating),
-                      );
-                    },
-                  ),
-                  Positioned(
-                    right: 12,
-                    top: 12,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.neonGreen,
-                        shape: BoxShape.circle,
-                        boxShadow: [BoxShadow(color: AppTheme.neonGreen, blurRadius: 4)],
+          appBar: currentTab == 3 
+            ? null // Hide main app bar for Chat to show specialized chat header
+            : AppBar(
+                backgroundColor: AppTheme.darkSurface,
+                elevation: 0,
+                title: Text(_getTitle(currentTab)),
+                centerTitle: true,
+                actions: [
+                  // Manual Sync / Alarm Button
+                  Stack(
+                    alignment: Alignment.topRight,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.sync_problem_outlined, color: AppTheme.neonGreen),
+                        tooltip: 'Sync Bookings', 
+                        onPressed: () {
+                          ref.read(bookingProvider.notifier).fetchBookings();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Refreshing bookings...'), duration: Duration(seconds: 1), behavior: SnackBarBehavior.floating),
+                          );
+                        },
                       ),
-                    ),
+                      Positioned(
+                        right: 12,
+                        top: 12,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.neonGreen,
+                            shape: BoxShape.circle,
+                            boxShadow: [BoxShadow(color: AppTheme.neonGreen, blurRadius: 4)],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  IconButton(
+                    icon: Badge(
+                      label: Text('$unread'),
+                      isLabelVisible: unread > 0,
+                      child: const Icon(Icons.notifications_outlined, color: Colors.white),
+                    ),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+                  ),
+                  const SizedBox(width: 8),
                 ],
               ),
-              IconButton(
-                icon: Badge(
-                  label: Text('$unread'),
-                  isLabelVisible: unread > 0,
-                  child: const Icon(Icons.notifications_outlined, color: Colors.white),
-                ),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-              ),
-              const SizedBox(width: 8),
-            ],
-          ),
           body: IndexedStack(
             index: currentTab,
             children: screens,
           ),
           bottomNavigationBar: _buildNavBar(currentTab, chatUnread, ref),
-          floatingActionButton: currentTab == 0 ? _buildWalletFab(context) : null,
-          floatingActionButtonLocation: FloatingActionButtonLocation.miniEndFloat,
         );
       },
       loading: () => Scaffold(
@@ -194,12 +192,10 @@ class MainShell extends ConsumerWidget {
           child: Row(
             children: [
               _NavItem(icon: Icons.map_outlined, activeIcon: Icons.map, label: 'Home', index: 0, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
-              _NavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Cabs', index: 1, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
-              _NavItem(icon: Icons.directions_bus_outlined, activeIcon: Icons.directions_bus, label: 'Bus', index: 2, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
-              _NavItem(icon: Icons.local_shipping_outlined, activeIcon: Icons.local_shipping, label: 'Logistics', index: 3, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
-              _NavItem(icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart, label: 'Earnings', index: 4, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
-              _NavItem(icon: Icons.chat_bubble_outline, activeIcon: Icons.chat_bubble, label: 'Chat', index: 5, currentIndex: currentTab, badge: unread, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
-              _NavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: 'Profile', index: 6, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
+              _NavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Bookings', index: 1, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
+              _NavItem(icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart, label: 'Earnings', index: 2, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
+              _NavItem(icon: Icons.chat_bubble_outline, activeIcon: Icons.chat_bubble, label: 'Chat', index: 3, currentIndex: currentTab, badge: unread, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
+              _NavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: 'Profile', index: 4, currentIndex: currentTab, onTap: (i) => ref.read(_currentTabProvider.notifier).set(i)),
             ],
           ),
         ),
@@ -210,26 +206,15 @@ class MainShell extends ConsumerWidget {
   String _getTitle(int index) {
     switch (index) {
       case 0: return 'Home';
-      case 1: return 'Cabs';
-      case 2: return 'Bus';
-      case 3: return 'Logistics';
-      case 4: return 'Earnings';
-      case 5: return 'Chat';
-      case 6: return 'Profile';
+      case 1: return 'Bookings';
+      case 2: return 'Earnings';
+      case 3: return 'Chat';
+      case 4: return 'Profile';
       default: return 'RideShare';
     }
   }
 
-  Widget _buildWalletFab(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 70),
-      child: FloatingActionButton.small(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Consumer(builder: (_, ref, __) => const WalletScreen()))),
-        backgroundColor: AppTheme.earningsAmber,
-        child: const Icon(Icons.account_balance_wallet, color: Colors.white, size: 20),
-      ),
-    );
-  }
+
 
   Widget _buildProfileNotLoaded(BuildContext context, WidgetRef ref) {
     return Scaffold(

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config.dart';
 import 'dio_interceptor.dart';
 
@@ -26,3 +27,5 @@ class ApiClient {
     return dio.put(path, data: data);
   }
 }
+
+final apiClientProvider = Provider((ref) => ApiClient());

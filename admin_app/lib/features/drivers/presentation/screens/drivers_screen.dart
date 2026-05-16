@@ -22,36 +22,31 @@ class DriversScreen extends ConsumerWidget {
     final filter = ref.watch(driverFilterProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: const Color(0xFF101622),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFF101622),
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Driver Management',
           style: TextStyle(
-            color: Color(0xFF1E293B),
-            fontSize: 24,
+            color: Colors.white,
+            fontSize: MediaQuery.of(context).size.width < 600 ? 18 : 24,
             fontWeight: FontWeight.w900,
           ),
         ),
+        leading: MediaQuery.of(context).size.width < 900 
+          ? IconButton(
+              icon: const Icon(Icons.menu, color: Colors.white),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            )
+          : null,
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            width: 300,
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search drivers...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                filled: true,
-                fillColor: const Color(0xFFF1F5F9),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-              ),
+          if (MediaQuery.of(context).size.width > 600)
+            Container(
+              margin: const EdgeInsets.only(right: 16),
+              width: MediaQuery.of(context).size.width < 900 ? 200 : 300,
+              child: _buildSearchField(),
             ),
-          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -62,6 +57,11 @@ class DriversScreen extends ConsumerWidget {
       body: SafeArea(
         child: Column(
           children: [
+            if (MediaQuery.of(context).size.width <= 600)
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: _buildSearchField(),
+              ),
             _buildFilterTabs(ref, filter),
             Expanded(
               child: driversAsync.when(
@@ -115,7 +115,27 @@ class DriversScreen extends ConsumerWidget {
     );
   }
 
-
+  Widget _buildSearchField() {
+    return TextField(
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        hintText: 'Search drivers...',
+        hintStyle: const TextStyle(color: Colors.white38),
+        prefixIcon: const Icon(Icons.search, size: 20, color: Colors.white38),
+        filled: true,
+        fillColor: const Color(0xFF1E293B),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFF2D364A)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFF2D364A)),
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+      ),
+    );
+  }
 
   Widget _buildFilterTabs(WidgetRef ref, DriverFilter current) {
     final filters = [
@@ -145,10 +165,10 @@ class DriversScreen extends ConsumerWidget {
               margin: const EdgeInsets.only(right: 8),
               padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-                color: isSelected ? AppTheme.primaryColor : Colors.white,
+                color: isSelected ? AppTheme.primaryColor : const Color(0xFF1E293B),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: isSelected ? AppTheme.primaryColor : const Color(0xFFE2E8F0),
+                  color: isSelected ? AppTheme.primaryColor : const Color(0xFF2D364A),
                 ),
               ),
               child: Center(
@@ -417,10 +437,10 @@ class _DriverDetailsModal extends ConsumerWidget {
                 
                 const Text("BASIC INFORMATION", style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 1.5)),
                 const SizedBox(height: 16),
-                _buildInfoRow('Driver ID', driver.driverId),
+                // _buildInfoRow('Driver ID', driver.driverId),
                 _buildInfoRow('Phone', driver.phone),
                 _buildInfoRow('Vehicle Type', driver.vehicleType),
-                _buildInfoRow('Submitted At', driver.submittedAt),
+                _buildInfoRow('Submitted At', _formatIST(driver.submittedAt)),
                 
                 const SizedBox(height: 32),
                 const Text("VEHICLE DETAILS", style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 1.5)),
@@ -595,5 +615,15 @@ class _DriverDetailsModal extends ConsumerWidget {
         ],
       ),
     );
+  }
+  String _formatIST(String dateStr) {
+    if (dateStr.isEmpty) return 'N/A';
+    try {
+      DateTime utcDate = DateTime.parse(dateStr).toUtc();
+      DateTime istDate = utcDate.add(const Duration(hours: 5, minutes: 30));
+      return DateFormat('dd MMM yyyy, hh:mm a').format(istDate);
+    } catch (e) {
+      return dateStr;
+    }
   }
 }

@@ -113,7 +113,7 @@ class DriverModel {
       vehicleModel: json['vehicleModel'],
       vehicleYear: json['vehicleYear'],
       vehicleNumberPlate: json['vehicleNumberPlate'] ?? json['vehicleNumber'] ?? '',
-      isApproved: json['isApproved'] ?? false,
+      isApproved: json['isApproved'] ?? (json['status'] == 'active' || json['status'] == 'available'),
     );
   }
 

@@ -4,11 +4,12 @@ class AppConfig {
   static const String appName = 'Transglobal';
 
   // static const String _localBackendUrl = 'http://localhost:8082';
-  static const String _defaultBackendUrl =
-      'https://api.transgloble.com';
+  static const String _defaultBackendUrl = 'http://localhost:8082';
+      // 'https://api.transgloble.com';
   static const String _overrideApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.transgloble.com',
+    defaultValue: 'http://localhost:8082'
+    //  'https://api.transgloble.com',
   );
 
   // static bool get _isLocalhostWeb {

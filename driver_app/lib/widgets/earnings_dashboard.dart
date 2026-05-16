@@ -75,28 +75,36 @@ class EarningsDashboard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "Today's ${vehicleType.earningsLabel}",
-                          style: const TextStyle(
-                            color: AppTheme.darkTextSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              "Today's ${vehicleType.earningsLabel}",
+                              style: const TextStyle(
+                                color: AppTheme.darkTextSecondary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
-                        ),
-                        Text(
-                          '${currentOption.name} Mode',
-                          style: TextStyle(
-                            color: currentOption.color.withValues(alpha: 0.8),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${currentOption.name} Mode',
+                              style: TextStyle(
+                                color: currentOption.color.withValues(alpha: 0.8),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     _buildTrendBadge(),
                   ],
                 ),

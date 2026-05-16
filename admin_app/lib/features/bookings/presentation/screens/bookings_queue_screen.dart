@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../drivers/data/models/request/driver_list_request.dart';
 import '../../data/models/request/booking_list_request.dart';
 import '../../data/models/response/booking_list_response.dart';
 import '../controllers/booking_list_controller.dart';
@@ -21,16 +22,22 @@ class BookingsQueueScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppTheme.pageBackground,
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Ride Queue',
           style: TextStyle(
             fontWeight: FontWeight.w900,
-            fontSize: 34,
+            fontSize: MediaQuery.of(context).size.width < 600 ? 20 : 34,
             color: AppTheme.textPrimaryDark,
           ),
         ),
         backgroundColor: AppTheme.topBarBackground,
         elevation: 0,
+        leading: MediaQuery.of(context).size.width < 900 
+          ? IconButton(
+              icon: const Icon(Icons.menu, color: AppTheme.textPrimaryDark),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            )
+          : null,
         actions: [
           IconButton(
             onPressed: () => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
@@ -367,10 +374,20 @@ class _RideQueueCard extends StatelessWidget {
                           },
                           loading: () => const Center(child: CircularProgressIndicator()),
                           error: (err, _) => Center(
-                            child: Text(
-                              'Failed to load drivers: $err',
-                              style: const TextStyle(color: Colors.white70),
-                              textAlign: TextAlign.center,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Failed to load drivers: $err',
+                                  style: const TextStyle(color: Colors.white70),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 16),
+                                ElevatedButton(
+                                  onPressed: () => ref.read(driverListControllerProvider.notifier).getDrivers(DriverListRequest()),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
                             ),
                           ),
                         ),

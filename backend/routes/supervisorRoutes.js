@@ -30,4 +30,25 @@ router.put('/roadmap/:roadmapId/pricing', ctrl.adjustPricing);
 router.get('/drivers/available', ctrl.availableDrivers);
 router.get('/shipments/active', ctrl.activeShipments);
 
+
+
+// Dashboard Analytics
+router.get('/stats/weekly', ctrl.weeklyStats);
+router.get('/drivers/status', ctrl.driverStatusOverview);
+
+// Fleet Management
+router.get('/fleet', ctrl.getFleetVehicles);
+router.post('/fleet', ctrl.addVehicle);
+router.put('/fleet/:id/status', ctrl.updateVehicleStatus);
+router.get('/fleet/:id/location', ctrl.getVehicleLocation);
+
+//Routes for live Tracking 
+router.post('/live-tracking/update', ctrl.updateLiveLocation);
+
+router.get('/live-tracking', ctrl.getLiveFleet);
+
+router.get('/live-tracking/shipments/active', ctrl.getActiveShipments);
+
+router.get('/live-tracking/:bookingId', ctrl.getShipmentTracking);
+
 module.exports = router;

@@ -30,6 +30,17 @@ const initSocket = (server) => {
             }
         });
 
+        // Add this new one in soket io for live tracking
+        // JOIN LOGISTICS TRACKING ROOM
+    socket.on("join_tracking", (bookingId) => {
+
+        socket.join(`tracking_${bookingId}`);
+
+        console.log(`Socket joined tracking room: tracking_${bookingId}`);
+    });
+
+// });
+
         // Join specific ride room
         socket.on("join_ride", (rideId) => {
             if (rideId) {

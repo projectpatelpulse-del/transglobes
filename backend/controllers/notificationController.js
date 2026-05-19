@@ -65,3 +65,128 @@ exports.broadcast = async (req, res) => {
         return res.status(500).json({ success: false, message: err.message });
     }
 };
+
+/************************************************ new api added*******************************/ 
+
+
+// ─── GET /api/notifications/all ──────────────────────────────────────────────
+// Supervisor/Admin sees ALL notifications they broadcasted
+// ─────────────────────────────────────────────────────────────────────────────
+exports.listAllNotifications = async (req, res) => {
+    try {
+        const page  = Math.max(Number(req.query.page  || 1),  1);
+        const limit = Math.min(Math.max(Number(req.query.limit || 20), 1), 100);
+
+        // Optional filters
+        const filter = {};
+        if (req.query.type)   filter.type   = req.query.type;
+        if (req.query.role)   filter.role   = req.query.role;
+        if (req.query.isRead) filter.isRead = req.query.isRead === 'true';
+
+        const [notifications, total] = await Promise.all([
+            Notification.find(filter)
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            Notification.countDocuments(filter)
+        ]);
+
+        return res.status(200).json({
+            success: true,
+            notifications,
+            total,
+            page,
+            limit
+        });
+
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: err.message
+        });
+    }
+};
+
+// ─── GET /api/notifications/unread-count ─────────────────────────────────────
+// Returns count of unread notifications — used for badge on bell icon
+// ─────────────────────────────────────────────────────────────────────────────
+exports.unreadCount = async (req, res) => {
+    try {
+        const count = await Notification.countDocuments({
+            userId: getUserId(req),
+            isRead: false
+        });
+
+        return res.status(200).json({
+            success: true,
+            unreadCount: count
+        });
+
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: err.message
+        });
+    }
+};
+
+// ─── DELETE /api/notifications/:id ───────────────────────────────────────────
+// Delete a single notification by ID
+// ─────────────────────────────────────────────────────────────────────────────
+exports.deleteNotification = async (req, res) => {
+    try {
+        const userId = getUserId(req);
+        const userRole = req.user?.role;
+
+        // Supervisor/Admin can delete any notification
+        // Regular user/driver can only delete their own
+        const filter = ['admin', 'supervisor', 'superadmin', 'moderator'].includes(userRole)
+            ? { _id: req.params.id }
+            : { _id: req.params.id, userId };
+
+        const notification = await Notification.findOneAndDelete(filter);
+
+        if (!notification) {
+            return res.status(404).json({
+                success: false,
+                message: 'Notification not found.'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Notification deleted successfully.'
+        });
+
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: err.message
+        });
+    }
+};
+
+// ─── DELETE /api/notifications ───────────────────────────────────────────────
+// Clear ALL notifications for the logged in user
+// ─────────────────────────────────────────────────────────────────────────────
+exports.clearAll = async (req, res) => {
+    try {
+        const result = await Notification.deleteMany({
+            userId: getUserId(req)
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: 'All notifications cleared.',
+            deletedCount: result.deletedCount
+        });
+
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: err.message
+        });
+    }
+};
+
+

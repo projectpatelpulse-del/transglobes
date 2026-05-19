@@ -63,6 +63,11 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
 
   bool _hasNavigatedToRating = false;
 
+  final DraggableScrollableController _sheetController =
+    DraggableScrollableController();
+
+bool _isSheetOpen = true;
+
   double _parseDouble(dynamic val) {
     if (val == null) return 0.0;
     if (val is num) return val.toDouble();
@@ -588,27 +593,60 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
             ),
           ),
 
-          // Top App Bar Area
-          SafeArea(
-            child: Column(children: [_buildTopAppBar(), _buildStatusBanner()]),
-          ),
-
-          // Search Destination Floating Overlay
+          // Top App Bar Area & Status Banner with solid card background
           Positioned(
-            bottom: 340,
-            left: 16,
-            right: 16,
-            child: _buildMapOverlaySearch(),
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              decoration: BoxDecoration(
+                color: context.theme.scaffoldBackgroundColor,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.08),
+                    blurRadius: 15,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildTopAppBar(),
+                    _buildStatusBanner(),
+                  ],
+                ),
+              ),
+            ),
           ),
 
           // Map Controls
-          Positioned(right: 16, bottom: 420, child: _buildMapControls()),
+          Positioned(
+            right: 16,
+            top: 240,
+            child: _buildMapControls(),
+          ),
+
+// Bottom Sheet (Draggable & Controllable)
+DraggableScrollableSheet(
+  controller: _sheetController,
+  initialChildSize: 0.12,
+  minChildSize: 0.12,
+  maxChildSize: 0.55,
+  snap: true,
+  snapSizes: const [0.12, 0.55],
+  builder: (context, scrollController) {
+    return _buildDriverBottomSheet(scrollController);
+  },
+),
 
           // Bottom Sheet (Persistent)
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: _buildDriverBottomSheet(),
-          ),
+          // Align(
+          //   alignment: Alignment.bottomCenter,
+          //   child: _buildDriverBottomSheet(),
+          // ),
         ],
       ),
     );
@@ -647,23 +685,21 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
 
   Widget _buildStatusBanner() {
     return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: context.theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.theme.dividerColor.withOpacity(0.1)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: context.theme.primaryColor.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.theme.primaryColor.withOpacity(0.15)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Icon(
+            Icons.info_outline,
+            color: context.theme.primaryColor,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -673,45 +709,21 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
                   "Ride Status: $_rideStatus",
                   style: TextStyle(
                     color: context.colors.textPrimary,
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
+                const SizedBox(height: 2),
                 Text(
                   _driverETA,
                   style: TextStyle(
                     color: context.colors.textSecondary,
-                    fontSize: 16,
+                    fontSize: 13,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ),
-          ),
-          if (['accepted', 'on_the_way', 'arrived'].contains(_rawStatus))
-          Flexible(
-            child: TextButton(
-              onPressed: () => _fitBounds(centerOnDriver: true),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    "Center on Driver",
-                    style: TextStyle(
-                      color: context.theme.primaryColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.my_location,
-                    size: 14,
-                    color: context.theme.primaryColor,
-                  ),
-                ],
-              ),
             ),
           ),
         ],
@@ -798,9 +810,11 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
     );
   }
 
-  Widget _buildDriverBottomSheet() {
+  Widget _buildDriverBottomSheet(ScrollController scrollController) {
+    final maxHeight = MediaQuery.of(context).size.height * 0.55;
     return Container(
       width: double.infinity,
+      constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
         color: context.theme.scaffoldBackgroundColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -816,18 +830,49 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 12),
-          Container(
-            width: 48,
-            height: 6,
-            decoration: BoxDecoration(
-              color: context.theme.dividerColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
+          GestureDetector(
+  onTap: () async {
+    if (_isSheetOpen) {
+      await _sheetController.animateTo(
+        0.12,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    } else {
+      await _sheetController.animateTo(
+        0.55,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+
+    setState(() {
+      _isSheetOpen = !_isSheetOpen;
+    });
+  },
+  child: Container(
+    width: 48,
+    height: 6,
+    decoration: BoxDecoration(
+      color: context.theme.dividerColor.withOpacity(0.3),
+      borderRadius: BorderRadius.circular(3),
+    ),
+  ),
+),
+          // Container(
+          //   width: 48,
+          //   height: 6,
+          //   decoration: BoxDecoration(
+          //     color: context.theme.dividerColor.withOpacity(0.1),
+          //     borderRadius: BorderRadius.circular(3),
+          //   ),
+          // ),
+          Expanded(
+            child: SingleChildScrollView(
+                controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              child: Column(
+                children: [
                 // Driver Info
                 Row(
                   children: [
@@ -1136,10 +1181,11 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _buildCallButton(String phone) {
     return GestureDetector(

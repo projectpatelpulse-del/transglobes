@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../providers/supervisor_data_provider.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 import 'booking_detail_page.dart';
 
 class BookingsPage extends StatefulWidget {
@@ -68,7 +70,7 @@ class _BookingsPageState extends State<BookingsPage> with SingleTickerProviderSt
     if (queue.isEmpty) return _buildEmptyState('No pending bookings in queue');
 
     return ListView.builder(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(ResponsiveLayout.isMobile(context) ? 16 : 24),
       itemCount: queue.length,
       itemBuilder: (context, index) {
         final booking = queue[index];
@@ -85,7 +87,7 @@ class _BookingsPageState extends State<BookingsPage> with SingleTickerProviderSt
     if (shipments.isEmpty) return _buildEmptyState('No active shipments currently');
 
     return ListView.builder(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(ResponsiveLayout.isMobile(context) ? 16 : 24),
       itemCount: shipments.length,
       itemBuilder: (context, index) {
         final ship = shipments[index];

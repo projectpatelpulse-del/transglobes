@@ -259,35 +259,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 32),
 
                     // Stats
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: context.theme.cardColor,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: context.theme.dividerColor.withOpacity(0.1),
-                        ),
-                        boxShadow: AppTheme.softShadow,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _buildStat('Total Rides', '24'),
-                          Container(
-                            width: 1,
-                            height: 40,
-                            color: context.theme.dividerColor.withOpacity(0.1),
-                          ),
-                          _buildStat('Rating', '4.8'),
-                          Container(
-                            width: 1,
-                            height: 40,
-                            color: context.theme.dividerColor.withOpacity(0.1),
-                          ),
-                          _buildStat('Member Since', '2024'),
-                        ],
-                      ),
-                    ),
+                    // Container(
+                    //   padding: const EdgeInsets.all(20),
+                    //   decoration: BoxDecoration(
+                    //     color: context.theme.cardColor,
+                    //     borderRadius: BorderRadius.circular(16),
+                    //     border: Border.all(
+                    //       color: context.theme.dividerColor.withOpacity(0.1),
+                    //     ),
+                    //     boxShadow: AppTheme.softShadow,
+                    //   ),
+                    //   child: Row(
+                    //     mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    //     children: [
+                    //       _buildStat('Total Rides', '24'),
+                    //       Container(
+                    //         width: 1,
+                    //         height: 40,
+                    //         color: context.theme.dividerColor.withOpacity(0.1),
+                    //       ),
+                    //       _buildStat('Rating', '4.8'),
+                    //       Container(
+                    //         width: 1,
+                    //         height: 40,
+                    //         color: context.theme.dividerColor.withOpacity(0.1),
+                    //       ),
+                    //       _buildStat('Member Since', '2024'),
+                    //     ],
+                    //   ),
+                    // ),
+                 
                   ],
                 ),
               ),

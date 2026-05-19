@@ -23,6 +23,7 @@ router.use(requireSupervisorOrAdmin);
 
 router.get('/queue', ctrl.queue);
 router.post('/queue/:bookingId/claim', ctrl.claimBooking);
+router.put('/bookings/:bookingId', ctrl.updateBooking);
 router.post('/roadmap', ctrl.createRoadmap);
 router.get('/roadmap/:roadmapId', ctrl.getRoadmap);
 router.post('/roadmap/:roadmapId/segments', ctrl.addSegment);

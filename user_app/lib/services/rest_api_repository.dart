@@ -107,17 +107,39 @@ class RestApiRepository {
   // --- BOOKINGS ---
 
   Future<ApiResponse<BookingModel>> createBooking(Map<String, dynamic> bookingData) async {
-    final response = await _api.post('/bookings/create', bookingData);
-    // Structure: { success, message, data: { bookingId, ... } }
+    final String type = bookingData['type'] ?? '';
+    String endpoint = '/bookings/create';
+    Map<String, dynamic> payload = bookingData;
+
+    if (type == 'ride') {
+      endpoint = '/ride/book';
+      payload = {
+        'rideMode': bookingData['vehicleType'],
+        'paymentMode': bookingData['paymentMethod'] ?? 'cash',
+        'fare': bookingData['fare'],
+        'distance': bookingData['distance'],
+        'locations': {
+          'pickup': bookingData['pickupLocation'],
+          'dropoff': bookingData['dropLocation'],
+        }
+      };
+    }
+
+    final response = await _api.post(endpoint, payload);
     return ApiResponse<BookingModel>.fromJson(
       response,
-      (data) => BookingModel.fromJson(data as Map<String, dynamic>),
+      (data) {
+        if (data is Map<String, dynamic>) {
+           return BookingModel.fromJson(data);
+        }
+        return BookingModel.fromJson({'bookingId': ''});
+      },
     );
   }
 
 
   Future<ApiResponse<BookingModel>> getBookingDetails(String bookingId) async {
-    final response = await _api.get('/bookings/$bookingId');
+    final response = await _api.get('/ride/$bookingId');
     return ApiResponse<BookingModel>.fromJson(
       response,
       (data) => BookingModel.fromJson(data),
@@ -125,15 +147,14 @@ class RestApiRepository {
   }
 
   Future<ApiResponse<void>> cancelBooking({required String bookingId, required String reason}) async {
-    final response = await _api.post('/bookings/cancel', {
-      'bookingId': bookingId,
+    final response = await _api.post('/ride/$bookingId/cancel', {
       'reason': reason,
     });
     return ApiResponse<void>.fromJson(response, (_) => null);
   }
 
   Future<ApiResponse<List<BookingModel>>> getBookingHistory({int page = 1, int limit = 20}) async {
-    final response = await _api.get('/bookings/history?page=$page&limit=$limit');
+    final response = await _api.get('/ride/history?page=$page&limit=$limit');
     return ApiResponse<List<BookingModel>>.fromJson(
       response,
       (data) => (data as List).map((e) => BookingModel.fromJson(e)).toList(),

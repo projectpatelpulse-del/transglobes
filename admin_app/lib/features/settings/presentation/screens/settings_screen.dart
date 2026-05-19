@@ -341,12 +341,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Icons.language,
                     ),
                     const Divider(color: Color(0xFF2D364A), height: 1),
-                    _buildActionTile(
-                      "Currency",
-                      "USD (\$)",
-                      Icons.attach_money,
-                    ),
-                    const Divider(color: Color(0xFF2D364A), height: 1),
+                    // _buildActionTile(
+                    //   "Currency",
+                    //   "USD (\$)",
+                    //   Icons.attach_money,
+                    // ),
+                    // const Divider(color: Color(0xFF2D364A), height: 1),
                     _buildActionTile("Theme", "System Default", Icons.palette),
                   ]),
                   const SizedBox(height: 32),

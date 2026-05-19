@@ -4,12 +4,14 @@ class AppConfig {
   static const String appName = 'Transglobal';
 
   // static const String _localBackendUrl = 'http://localhost:8082';
-  static const String _defaultBackendUrl = 'http://localhost:8082';
-      // 'https://api.transgloble.com';
+  static const String _defaultBackendUrl = 
+  // 'http://localhost:8082';
+  'https://api.transgloble.com';
   static const String _overrideApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8082'
-    //  'https://api.transgloble.com',
+    defaultValue: 
+    // 'http://localhost:8082',
+    'https://api.transgloble.com',
   );
 
   // static bool get _isLocalhostWeb {
@@ -46,9 +48,9 @@ class AppConfig {
     return url.endsWith('/') ? '${url}api' : '$url/api';
   }
 
-
   // Google Maps API Key (Replace with your key)
-  static const String googleMapsApiKey = 'AIzaSyAJZ0z6ayXWTRsQzslL21I6CtYgW2X3sfQ';
+  static const String googleMapsApiKey =
+      'AIzaSyAJZ0z6ayXWTRsQzslL21I6CtYgW2X3sfQ';
 
   // Service Types
   static const String serviceCab = 'cab';

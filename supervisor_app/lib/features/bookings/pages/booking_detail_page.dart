@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/supervisor_data_provider.dart';
+import '../../../shared/widgets/responsive_layout.dart';
 
 class BookingDetailPage extends StatefulWidget {
   final Map<String, dynamic> booking;
@@ -76,7 +77,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(ResponsiveLayout.isMobile(context) ? 12 : 24),
         child: Column(
           children: [
             _buildOverviewCard(),
@@ -382,16 +383,47 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     });
   }
 
-  void _handleSaveGoods() {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Goods details saved!')));
+  void _handleSaveGoods() async {
+    final data = Provider.of<SupervisorDataProvider>(context, listen: false);
+    final success = await data.updateBooking(widget.booking['_id'], {
+      'vehicleType': _selectedMode,
+      'helpers': _helperCount,
+    });
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Goods details saved!')));
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to save goods details')));
+    }
   }
 
-  void _handleSaveRoadmap() {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Roadmap saved successfully!')));
+  void _handleSaveRoadmap() async {
+    final data = Provider.of<SupervisorDataProvider>(context, listen: false);
+    final success = await data.updateBooking(widget.booking['_id'], {
+      'roadmap': {'segments': _segments},
+    });
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Roadmap saved successfully!')));
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to save roadmap')));
+    }
   }
 
   void _handlePricingUpdate() async {
-     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pricing updated successfully')));
+    final data = Provider.of<SupervisorDataProvider>(context, listen: false);
+    final success = await data.updateBooking(widget.booking['_id'], {
+      'basePrice': double.tryParse(_basePriceController.text) ?? 0,
+      'helperCost': double.tryParse(_helperPriceController.text) ?? 0,
+      'tollCharges': double.tryParse(_tollController.text) ?? 0,
+      'nightCharges': double.tryParse(_nightController.text) ?? 0,
+      'handlingCharges': double.tryParse(_handlingController.text) ?? 0,
+      'discount': double.tryParse(_discountController.text) ?? 0,
+      'totalPrice': _totalPrice,
+    });
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pricing updated successfully')));
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to update pricing')));
+    }
   }
 
   void _handleApprove() async {

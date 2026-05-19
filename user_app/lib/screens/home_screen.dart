@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../models/booking_model.dart';
 import '../providers/api_state_providers.dart';
 import '../services/auth_service.dart';
 import '../providers/user_provider.dart';
 import 'location_search_screen.dart';
 import 'ride_booking_screen.dart';
+import 'ride_tracking_screen.dart';
 import 'wallet_screen.dart';
 import 'profile_screen.dart';
 import 'payments_screen.dart';
@@ -25,6 +27,50 @@ import '../services/rest_api_repository.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../core/config.dart';
+
+void navigateToRideTracking(BuildContext context, dynamic booking) {
+  if (booking is BookingModel) booking = booking.rawJson;
+  final locations = booking['locations'] as List?;
+  final pLoc = locations != null && locations.isNotEmpty ? locations[0] : null;
+  final dLoc = locations != null && locations.length > 1 ? locations[1] : null;
+
+  final pickupMap = {
+    'name': booking['pickupAddress']?['label'] ?? booking['pickup']?['name'] ?? pLoc?['title'] ?? pLoc?['address'] ?? 'Pickup',
+    'lat': booking['pickupAddress']?['lat'] ?? booking['pickup']?['lat'] ?? pLoc?['latitude'] ?? pLoc?['lat'] ?? 0.0,
+    'lng': booking['pickupAddress']?['lng'] ?? booking['pickup']?['lng'] ?? pLoc?['longitude'] ?? pLoc?['lng'] ?? 0.0,
+  };
+
+  final dropoffMap = {
+    'name': booking['receivedAddress']?['label'] ?? booking['dropoff']?['name'] ?? dLoc?['title'] ?? dLoc?['address'] ?? 'Drop-off',
+    'lat': booking['receivedAddress']?['lat'] ?? booking['dropoff']?['lat'] ?? dLoc?['latitude'] ?? dLoc?['lat'] ?? 0.0,
+    'lng': booking['receivedAddress']?['lng'] ?? booking['dropoff']?['lng'] ?? dLoc?['longitude'] ?? dLoc?['lng'] ?? 0.0,
+  };
+
+  final vehicleMap = {
+    'name': booking['vehicleType'] ?? booking['rideMode'] ?? 'Vehicle',
+    'price': (booking['totalPrice'] ?? booking['fare'] ?? booking['estimatedFare'] ?? 0.0).toString(),
+  };
+
+  final rideId = booking['bookingId'] ?? booking['_id'] ?? '';
+  final otp = booking['otp']?.toString();
+  final driverData = booking['driver'];
+  final distance = (booking['distance'] ?? '').toString();
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => RideTrackingScreen(
+        pickup: pickupMap,
+        dropoff: dropoffMap,
+        vehicle: vehicleMap,
+        rideId: rideId,
+        otp: otp,
+        driverData: driverData,
+        distance: distance,
+      ),
+    ),
+  );
+}
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -515,36 +561,37 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                         child: const Icon(Icons.notifications_none_rounded, color: Colors.black87),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    // Pay Button
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.qr_code_scanner,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            "Pay",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    // const SizedBox(width: 12),
+                    // // Pay Button
+                    // Container(
+                    //   padding: const EdgeInsets.symmetric(
+                    //     horizontal: 16,
+                    //     vertical: 10,
+                    //   ),
+                    //   decoration: BoxDecoration(
+                    //     color: Colors.black,
+                    //     borderRadius: BorderRadius.circular(22),
+                    //   ),
+                    //   child: Row(
+                    //     children: [
+                    //       const Icon(
+                    //         Icons.qr_code_scanner,
+                    //         color: Colors.white,
+                    //         size: 18,
+                    //       ),
+                    //       const SizedBox(width: 8),
+                    //       const Text(
+                    //         "Pay",
+                    //         style: TextStyle(
+                    //           color: Colors.white,
+                    //           fontWeight: FontWeight.bold,
+                    //           fontSize: 14,
+                    //         ),
+                    //       ),
+                    //     ],
+                    //   ),
+                    // ),
+                 
                   ],
                 ),
               ),
@@ -829,7 +876,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: iconColor,
                   ),
@@ -838,9 +885,9 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                 Text(
                   subtitle,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12,
                     color: iconColor.withOpacity(0.7),
-                    height: 1.3,
+                    // height: 1.3,
                   ),
                 ),
               ],
@@ -869,12 +916,21 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   }
 
   Widget _buildRecentBookingCard(dynamic booking) {
+    if (booking is BookingModel) booking = booking.rawJson;
     const Color transPurple = Color(0xFF8B7DBE);
     final status = (booking['status'] ?? 'pending').toString();
-    final vehicle = booking['vehicleType'] ?? 'Logistics';
+    final vehicle = booking['vehicleType'] ?? booking['rideMode'] ?? 'Logistics';
     final items = booking['items'] as List? ?? [];
-    final pickup = booking['pickupAddress']?['label'] ?? booking['pickup']?['name'] ?? 'Pickup';
-    final drop = booking['receivedAddress']?['label'] ?? booking['dropoff']?['name'] ?? 'Delivery';
+    
+    final locations = booking['locations'] as List?;
+    final pickup = booking['pickupAddress']?['label'] ?? 
+                   booking['pickup']?['name'] ?? 
+                   (locations != null && locations.isNotEmpty ? locations[0]['title'] ?? locations[0]['address'] : null) ?? 
+                   'Pickup';
+    final drop = booking['receivedAddress']?['label'] ?? 
+                 booking['dropoff']?['name'] ?? 
+                 (locations != null && locations.length > 1 ? locations[1]['title'] ?? locations[1]['address'] : null) ?? 
+                 'Delivery';
     final date = DateTime.parse(booking['createdAt']).toLocal();
 
     return Container(
@@ -941,7 +997,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('₹${(double.tryParse(booking['totalPrice'].toString()) ?? 0.0).toStringAsFixed(2)}', 
+                  Text('₹${(double.tryParse((booking['totalPrice'] ?? booking['fare'] ?? 0.0).toString()) ?? 0.0).toStringAsFixed(2)}', 
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   Text('${date.day}/${date.month}', style: TextStyle(color: Colors.grey[500], fontSize: 10)),
                 ],
@@ -964,14 +1020,26 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   }
 
   void _showBookingDetails(dynamic booking) {
+    if (booking is BookingModel) booking = booking.rawJson;
     const Color transPurple = Color(0xFF8B7DBE);
     final status = (booking['status'] ?? 'pending').toString();
-    final vehicle = booking['vehicleType'] ?? 'Logistics';
+    final vehicle = booking['vehicleType'] ?? booking['rideMode'] ?? 'Logistics';
     final items = booking['items'] as List? ?? [];
+    
+    final locations = booking['locations'] as List?;
     final pAddr = booking['pickupAddress'];
     final rAddr = booking['receivedAddress'];
     final pLoc  = booking['pickup'];
     final dLoc  = booking['dropoff'];
+
+    final pickupLabel = pAddr?['fullAddress'] ?? 
+                        pLoc?['address'] ?? 
+                        (locations != null && locations.isNotEmpty ? locations[0]['address'] ?? locations[0]['title'] : null) ?? 
+                        '';
+    final dropoffLabel = rAddr?['fullAddress'] ?? 
+                         dLoc?['address'] ?? 
+                         (locations != null && locations.length > 1 ? locations[1]['address'] ?? locations[1]['title'] : null) ?? 
+                         '';
     final date = DateTime.parse(booking['createdAt']).toLocal();
 
     showModalBottomSheet(
@@ -1046,9 +1114,9 @@ class _HomeTabState extends ConsumerState<HomeTab> {
 
                     const Text("Addresses", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 12),
-                    _locationDetailItem("Pickup", pAddr?['fullAddress'] ?? pLoc?['address'] ?? ''),
+                    _locationDetailItem("Pickup", pickupLabel),
                     const SizedBox(height: 12),
-                    _locationDetailItem("Delivery", rAddr?['fullAddress'] ?? dLoc?['address'] ?? ''),
+                    _locationDetailItem("Delivery", dropoffLabel),
                     
                     const SizedBox(height: 24),
                     Text("Items (${items.length})", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
@@ -1072,14 +1140,38 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                     const SizedBox(height: 24),
                     const Text("Amount Details", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 12),
-                    _amountRow("Vehicle Fare", booking['vehiclePrice'] ?? 0),
+                    _amountRow("Vehicle Fare", booking['vehiclePrice'] ?? booking['fare'] ?? 0),
                     if ((booking['helperCost'] ?? 0) > 0)
                       _amountRow("Helper Charges", booking['helperCost']),
                     if ((booking['discountAmount'] ?? 0) > 0)
                       _amountRow("Discount", -(booking['discountAmount'] ?? 0), isDiscount: true),
                     const Divider(height: 24),
-                    _amountRow("Total Paid", booking['totalPrice'] ?? 0, isTotal: true),
+                    _amountRow("Total Paid", booking['totalPrice'] ?? booking['fare'] ?? 0, isTotal: true),
                     
+                    if (status.toLowerCase() != 'delivered' &&
+                        status.toLowerCase() != 'completed' &&
+                        status.toLowerCase() != 'cancelled') ...[
+                      const SizedBox(height: 24),
+                      ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          navigateToRideTracking(context, booking);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.black,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 56),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: const Text(
+                          "Track Booking",
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -1168,21 +1260,43 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   }
 }
 
-class ActivityTab extends StatefulWidget {
+class ActivityTab extends ConsumerStatefulWidget {
   const ActivityTab({super.key});
 
   @override
-  State<ActivityTab> createState() => _ActivityTabState();
+  ConsumerState<ActivityTab> createState() => _ActivityTabState();
 }
 
-class _ActivityTabState extends State<ActivityTab>
+class _ActivityTabState extends ConsumerState<ActivityTab>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  List<BookingModel> _bookings = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _fetchBookings();
+  }
+
+  Future<void> _fetchBookings() async {
+    try {
+      final repo = ref.read(restApiRepositoryProvider);
+      final res = await repo.getBookingHistory(limit: 50);
+      if (res.success && mounted) {
+        setState(() {
+          _bookings = res.data ?? [];
+          _isLoading = false;
+        });
+      } else if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    } catch (e, stack) {
+      debugPrint("ERROR FETCHING BOOKINGS: $e");
+      debugPrint("STACKTRACE: $stack");
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -1191,286 +1305,258 @@ class _ActivityTabState extends State<ActivityTab>
     super.dispose();
   }
 
-  final List<Map<String, dynamic>> pastRides = [
-    {
-      'date': 'Today, 10:30 AM',
-      'from': 'Oberoi Mall, Goregaon',
-      'to': 'Mindspace, Malad',
-      'price': '₹145.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Yesterday, 8:15 PM',
-      'from': 'Phoenix Mall, Parel',
-      'to': 'Bandra West',
-      'price': '₹320.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Oct 24, 4:20 PM',
-      'from': 'Gateway of India',
-      'to': 'CST Station',
-      'price': '₹45.00',
-      'type': 'AUTO',
-      'icon': Icons.electric_rickshaw,
-      'color': Colors.amber,
-    },
-    {
-      'date': 'Oct 23, 11:00 AM',
-      'from': 'Versova Metro',
-      'to': 'Juhu Circle',
-      'price': '₹25.00',
-      'type': 'BIKE',
-      'icon': Icons.two_wheeler,
-      'color': Colors.green,
-    },
-    {
-      'date': 'Oct 22, 9:00 PM',
-      'from': 'R-City Mall, Ghatkopar',
-      'to': 'Powai Lake',
-      'price': '₹190.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Oct 20, 2:30 PM',
-      'from': 'Airport Terminal 1',
-      'to': 'Andheri East',
-      'price': '₹210.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Oct 18, 10:00 AM',
-      'from': 'Link Road, Borivali',
-      'to': 'Dahisar East',
-      'price': '₹35.00',
-      'type': 'AUTO',
-      'icon': Icons.electric_rickshaw,
-      'color': Colors.amber,
-    },
-    {
-      'date': 'Oct 15, 6:45 PM',
-      'from': 'Seawoods Grand Central',
-      'to': 'Vashi Sector 17',
-      'price': '₹120.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Oct 12, 8:00 AM',
-      'from': 'Koramangala 5th Block',
-      'to': 'Indiranagar',
-      'price': '₹180.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Oct 08, 9:20 PM',
-      'from': 'Hitec City',
-      'to': 'Gachibowli',
-      'price': '₹165.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Oct 05, 1:00 PM',
-      'from': 'Jubilee Hills',
-      'to': 'Banjara Hills',
-      'price': '₹90.00',
-      'type': 'AUTO',
-      'icon': Icons.electric_rickshaw,
-      'color': Colors.amber,
-    },
-    {
-      'date': 'Oct 01, 7:30 AM',
-      'from': 'DLF Cybercity',
-      'to': 'Gurgaon Sector 29',
-      'price': '₹250.00',
-      'type': 'CAB',
-      'icon': Icons.directions_car,
-      'color': Colors.blue,
-    },
-  ];
+  Map<String, dynamic> _formatRide(BookingModel rideModel) {
+    final ride = rideModel.rawJson;
+    final status = (ride['status'] ?? 'pending').toString().toLowerCase();
+    final vehicle = ride['vehicleType'] ?? ride['type'] ?? 'Logistics';
+    final locations = ride['locations'] as List?;
+    final pickup = ride['pickupAddress']?['label'] ?? 
+                   ride['pickup']?['name'] ?? 
+                   (locations != null && locations.isNotEmpty ? locations[0]['address'] ?? locations[0]['title'] : null) ?? 
+                   'Pickup';
+    final drop = ride['receivedAddress']?['label'] ?? 
+                 ride['dropoff']?['name'] ?? 
+                 (locations != null && locations.length > 1 ? locations[1]['address'] ?? locations[1]['title'] : null) ?? 
+                 'Delivery';
+    final dateObj = ride['createdAt'] != null ? DateTime.tryParse(ride['createdAt'])?.toLocal() : null;
+    final dateStr = dateObj != null ? '${dateObj.day}/${dateObj.month}/${dateObj.year}' : (ride['date'] ?? 'N/A');
+    final price = ride['totalPrice'] ?? ride['fare'] ?? ride['estimatedFare'] ?? 0.0;
+    
+    IconData icon = Icons.directions_car;
+    Color color = Colors.blue;
+    if (vehicle.toString().toLowerCase().contains('bus') || vehicle.toString().toLowerCase().contains('shuttle')) {
+      icon = Icons.directions_bus;
+      color = Colors.purple;
+    } else if (vehicle.toString().toLowerCase().contains('logistics') || vehicle.toString().toLowerCase().contains('truck')) {
+      icon = Icons.local_shipping;
+      color = Colors.orange;
+    }
 
-  final List<Map<String, dynamic>> upcomingRides = [
-    {
-      'date': 'Tomorrow, 9:00 AM',
-      'from': 'Willingdon Colony',
-      'to': 'Airport T2',
-      'price': 'Estimated ₹450',
-      'type': 'RESERVE',
-      'icon': Icons.event_available,
-      'color': Colors.deepPurple,
-    },
-    {
-      'date': 'Oct 28, 5:30 PM',
-      'from': 'Office Park',
-      'to': 'Home',
-      'price': 'Estimated ₹180',
-      'type': 'SCHEDULED',
-      'icon': Icons.access_time_filled,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Nov 02, 10:00 AM',
-      'from': 'Home',
-      'to': 'Pune (Intercity)',
-      'price': 'Estimated ₹2400',
-      'type': 'INTERCITY',
-      'icon': Icons.map,
-      'color': Colors.deepOrange,
-    },
-    {
-      'date': 'Nov 05, 7:00 PM',
-      'from': 'Hotel Grand',
-      'to': 'Railway Station',
-      'price': 'Estimated ₹150',
-      'type': 'SCHEDULED',
-      'icon': Icons.access_time_filled,
-      'color': Colors.blue,
-    },
-    {
-      'date': 'Nov 12, 10:30 AM',
-      'from': 'Residence',
-      'to': 'Golf Club',
-      'price': 'Estimated ₹220',
-      'type': 'RESERVE',
-      'icon': Icons.event_available,
-      'color': Colors.deepPurple,
-    },
-  ];
+    return {
+      'date': dateStr,
+      'from': pickup,
+      'to': drop,
+      'price': '₹${(double.tryParse(price.toString()) ?? 0.0).toStringAsFixed(2)}',
+      'type': vehicle.toString().toUpperCase(),
+      'icon': icon,
+      'color': color,
+      'status': status,
+      'originalModel': rideModel,
+    };
+  }
+
+  List<Map<String, dynamic>> get pastRides {
+    return _bookings
+        .where((b) {
+          final s = (b.rawJson['status'] ?? '').toString().toLowerCase();
+          return s == 'delivered' || s == 'cancelled' || s == 'completed';
+        })
+        .map(_formatRide)
+        .toList();
+  }
+
+  List<Map<String, dynamic>> get upcomingRides {
+    return _bookings
+        .where((b) {
+          final s = (b.rawJson['status'] ?? '').toString().toLowerCase();
+          return s != 'delivered' && s != 'cancelled' && s != 'completed';
+        })
+        .map(_formatRide)
+        .toList();
+  }
 
   void _showRideDetails(Map<String, dynamic> ride, bool isUpcoming) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.7,
+      builder: (sheetContext) => Container(
         decoration: BoxDecoration(
-          color: context.theme.scaffoldBackgroundColor,
+          color: sheetContext.theme.scaffoldBackgroundColor,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 48,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: context.theme.dividerColor.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: sheetContext.theme.dividerColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      ride['type'],
-                      style: TextStyle(
-                        color: context.theme.primaryColor,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 2,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ride['type'],
+                            style: TextStyle(
+                              color: sheetContext.theme.primaryColor,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                          Text(
+                            ride['date'],
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: sheetContext.colors.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      ride['date'],
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: context.colors.textPrimary,
-                      ),
+                    const SizedBox(width: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: (ride['color'] as Color).withOpacity(0.1),
+                        shape: BoxShape.circle,
                     ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: (ride['color'] as Color).withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    ride['icon'] as IconData,
-                    color: ride['color'] as Color,
-                    size: 32,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            _buildDetailRow(Icons.location_on_outlined, "From", ride['from']),
-            const SizedBox(height: 24),
-            _buildDetailRow(Icons.flag_outlined, "To", ride['to']),
-            const SizedBox(height: 32),
-            const Divider(),
-            const SizedBox(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  "Total Fare",
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: context.colors.textSecondary,
-                  ),
-                ),
-                Text(
-                  ride['price'],
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: context.colors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            ElevatedButton(
-              onPressed: () {
-                if (isUpcoming) {
-                  // Handle cancel logic
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text("Ride Cancelled Successfully"),
+                    child: Icon(
+                      ride['icon'] as IconData,
+                      color: ride['color'] as Color,
+                      size: 28,
                     ),
-                  );
-                }
-                Navigator.pop(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isUpcoming
-                    ? Colors.red
-                    : context.theme.primaryColor,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 56),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _buildDetailRow(Icons.location_on_outlined, "From", ride['from']),
+              const SizedBox(height: 12),
+              _buildDetailRow(Icons.flag_outlined, "To", ride['to']),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    "Total Fare",
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: sheetContext.colors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    ride['price'],
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: sheetContext.colors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (isUpcoming) ...[
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    navigateToRideTracking(sheetContext, ride['originalModel']);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.black,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 56),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    "Track Ride",
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
-                elevation: 0,
+                const SizedBox(height: 12),
+              ],
+              ElevatedButton(
+                onPressed: () async {
+                  if (isUpcoming) {
+                    final bookingId = ride['originalModel']?.bookingId?.isNotEmpty == true 
+                        ? ride['originalModel']?.bookingId 
+                        : ride['originalModel']?.rawJson?['_id']?.toString() ?? '';
+                        
+                    if (bookingId != null && bookingId.isNotEmpty) {
+                      try {
+                        // Show loading indicator on top of bottom sheet using sheetContext
+                        showDialog(
+                          context: sheetContext,
+                          barrierDismissible: false,
+                          builder: (dialogContext) => const Center(child: CircularProgressIndicator()),
+                        );
+                        
+                        final repo = ref.read(restApiRepositoryProvider);
+                        final response = await repo.cancelBooking(
+                          bookingId: bookingId,
+                          reason: 'User cancelled via app',
+                        );
+                        
+                        if (sheetContext.mounted) {
+                          Navigator.pop(sheetContext); // Close loading indicator
+                          Navigator.pop(sheetContext); // Close bottom sheet
+                          
+                          if (response.success) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(content: Text("Ride Cancelled Successfully")),
+                            );
+                            _fetchBookings(); // Refresh bookings list
+                          } else {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(content: Text("Failed to cancel: ${response.message}")),
+                            );
+                          }
+                        }
+                      } catch (e) {
+                        if (sheetContext.mounted) {
+                          Navigator.pop(sheetContext); // Close loading indicator
+                          Navigator.pop(sheetContext); // Close bottom sheet
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text("Error cancelling: $e")),
+                          );
+                        }
+                      }
+                    } else {
+                      Navigator.pop(sheetContext);
+                    }
+                  } else {
+                    Navigator.pop(sheetContext);
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isUpcoming
+                      ? Colors.red
+                      : sheetContext.theme.primaryColor,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 56),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
+                child: Text(
+                  isUpcoming ? "Cancel Ride" : "Rebook Ride",
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
-              child: Text(
-                isUpcoming ? "Cancel Ride" : "Rebook Ride",
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
+            ],
+          ),
+          ),
         ),
       ),
     );
@@ -1478,6 +1564,7 @@ class _ActivityTabState extends State<ActivityTab>
 
   Widget _buildDetailRow(IconData icon, String label, String value) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
           padding: const EdgeInsets.all(12),
@@ -1488,25 +1575,28 @@ class _ActivityTabState extends State<ActivityTab>
           child: Icon(icon, color: context.colors.textSecondary, size: 20),
         ),
         const SizedBox(width: 16),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: context.colors.textSecondary,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: context.colors.textSecondary,
+                ),
               ),
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: context.colors.textPrimary,
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: context.colors.textPrimary,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -1525,13 +1615,15 @@ class _ActivityTabState extends State<ActivityTab>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildRideList(pastRides, false),
-          _buildRideList(upcomingRides, true),
-        ],
-      ),
+      body: _isLoading 
+          ? const Center(child: CircularProgressIndicator()) 
+          : TabBarView(
+              controller: _tabController,
+              children: [
+                _buildRideList(pastRides, false),
+                _buildRideList(upcomingRides, true),
+              ],
+            ),
     );
   }
 
@@ -1782,13 +1874,13 @@ class AccountTab extends ConsumerWidget {
                           "Transglobal Rewards",
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 18,
+                            fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
+                            horizontal: 10,
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(

@@ -41,9 +41,11 @@ class _LeafletMapState extends State<LeafletMap> with TickerProviderStateMixin {
       final lat = _parseDouble(widget.location!['lat']);
       final lng = _parseDouble(widget.location!['lng']);
       if (lat != 0.0 && lng != 0.0) {
-        if (_mapController.camera.center.latitude.isFinite) {
-          _animatedMapMove(LatLng(lat, lng), 15.0);
-        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _mapController.camera.center.latitude.isFinite) {
+            _animatedMapMove(LatLng(lat, lng), 15.0);
+          }
+        });
       }
     }
 
@@ -67,12 +69,16 @@ class _LeafletMapState extends State<LeafletMap> with TickerProviderStateMixin {
 
     if (points.isNotEmpty && points.length > 1) {
       final bounds = LatLngBounds.fromPoints(points);
-      _mapController.fitCamera(
-        CameraFit.bounds(
-          bounds: bounds,
-          padding: const EdgeInsets.all(50.0),
-        ),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _mapController.fitCamera(
+            CameraFit.bounds(
+              bounds: bounds,
+              padding: const EdgeInsets.all(50.0),
+            ),
+          );
+        }
+      });
     }
   }
 

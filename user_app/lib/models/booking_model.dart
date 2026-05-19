@@ -15,6 +15,7 @@ class BookingModel {
   final DateTime? scheduledTime;
   final String? date;
   final List<LogisticsSegment> segments;
+  final Map<String, dynamic> rawJson;
 
   BookingModel({
     required this.bookingId,
@@ -31,36 +32,67 @@ class BookingModel {
     this.scheduledTime,
     this.date,
     this.segments = const [],
+    this.rawJson = const {},
   });
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
-    return BookingModel(
-      bookingId: json['bookingId'] ?? json['_id'] ?? '',
-      type: json['type'] ?? '',
-      status: json['status'] ?? '',
-      fare: (json['fare'] ?? json['totalFare'] ?? json['totalPrice'])?.toDouble(),
-      estimatedFare: json['estimatedFare']?.toDouble(),
-      estimatedCost: json['estimatedCost']?.toDouble(),
-      pickupLocation: json['pickupLocation'] != null
-          ? LocationData.fromJson(json['pickupLocation'])
-          : null,
-      dropLocation: json['dropLocation'] != null
-          ? LocationData.fromJson(json['dropLocation'])
-          : null,
-      driver: json['driver'] != null ? DriverData.fromJson(json['driver']) : null,
-      packageDetails: json['packageDetails'] != null
-          ? PackageDetails.fromJson(json['packageDetails'])
-          : null,
-      vehicleType: json['vehicleType'],
-      scheduledTime: json['scheduledTime'] != null
-          ? DateTime.tryParse(json['scheduledTime'])
-          : null,
-      date: json['date'],
-      segments: (json['segments'] as List?)
-              ?.map((s) => LogisticsSegment.fromJson(s))
-              .toList() ??
-          [],
-    );
+    try {
+      LocationData? pickup;
+      LocationData? drop;
+      if (json['locations'] is List && (json['locations'] as List).isNotEmpty) {
+        final locs = json['locations'] as List;
+        final pLoc = locs.firstWhere((e) => e['type'] == 'pickup' || e['type'] == 'origin', orElse: () => locs[0]);
+        final dLoc = locs.firstWhere((e) => e['type'] == 'dropoff' || e['type'] == 'destination', orElse: () => locs.length > 1 ? locs[1] : null);
+        if (pLoc != null) {
+          pickup = LocationData(
+            lat: (pLoc['latitude'] ?? pLoc['lat'] ?? 0.0).toDouble(),
+            lng: (pLoc['longitude'] ?? pLoc['lng'] ?? 0.0).toDouble(),
+          );
+        }
+        if (dLoc != null) {
+          drop = LocationData(
+            lat: (dLoc['latitude'] ?? dLoc['lat'] ?? 0.0).toDouble(),
+            lng: (dLoc['longitude'] ?? dLoc['lng'] ?? 0.0).toDouble(),
+          );
+        }
+      } else {
+        pickup = json['pickupLocation'] != null
+            ? LocationData.fromJson(json['pickupLocation'])
+            : null;
+        drop = json['dropLocation'] != null
+            ? LocationData.fromJson(json['dropLocation'])
+            : null;
+      }
+
+      return BookingModel(
+        bookingId: json['bookingId'] ?? json['_id'] ?? '',
+        type: json['type'] ?? (json['rideMode'] != null ? 'ride' : ''),
+        status: json['status'] ?? '',
+        fare: (json['fare'] ?? json['totalFare'] ?? json['totalPrice'])?.toDouble(),
+        estimatedFare: json['estimatedFare']?.toDouble(),
+        estimatedCost: json['estimatedCost']?.toDouble(),
+        pickupLocation: pickup,
+        dropLocation: drop,
+        driver: json['driver'] != null ? DriverData.fromJson(json['driver']) : null,
+        packageDetails: json['packageDetails'] != null
+            ? PackageDetails.fromJson(json['packageDetails'])
+            : null,
+        vehicleType: json['vehicleType'] ?? json['rideMode'],
+        scheduledTime: json['scheduledTime'] != null
+            ? DateTime.tryParse(json['scheduledTime'])
+            : null,
+        date: json['date'],
+        segments: (json['segments'] as List?)
+                ?.map((s) => LogisticsSegment.fromJson(s))
+                .toList() ??
+            [],
+        rawJson: json,
+      );
+    } catch (e, stack) {
+      print("ERROR PARSING BOOKING MODEL: $e");
+      print("STACK: $stack");
+      rethrow;
+    }
   }
 }
 

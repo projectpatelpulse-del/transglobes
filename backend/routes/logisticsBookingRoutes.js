@@ -92,6 +92,9 @@ router.get('/logistics/:id', getBookingById);
 // POST   /api/logistics-bookings          → create a new booking
 router.post('/logistics-bookings', createBooking);
 
+// POST   /api/bookings/create            → user_app calls this
+router.post('/create', verifyToken, createBooking);
+
 // GET    /api/logistics-bookings           → get all bookings (Admin)
 router.get('/logistics-bookings', getAllBookings);
 

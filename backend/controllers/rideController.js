@@ -20,6 +20,9 @@ const findUserByRideIdentity = async ({ uid, mobileNumber, email }) => {
 
     if (uid) {
         lookups.push({ uid });
+        if (mongoose.Types.ObjectId.isValid(uid)) {
+            lookups.push({ _id: uid });
+        }
     }
 
     if (mobileNumber) {

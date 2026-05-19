@@ -29,8 +29,8 @@ class RideService {
     return null;
   }
 
-  String _ridePath(String suffix) => '/api/rides$suffix';
-  String _legacyRidePath(String suffix) => '/api/ride$suffix';
+  String _ridePath(String suffix) => '/rides$suffix';
+  String _legacyRidePath(String suffix) => '/ride$suffix';
 
   Future<RideModel> createRide({
     required List<double> pickupCoordinates,

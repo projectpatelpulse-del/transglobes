@@ -42,6 +42,20 @@ exports.claimBooking = async (req, res) => {
     }
 };
 
+exports.updateBooking = async (req, res) => {
+    try {
+        const { bookingId } = req.params;
+        const updates = req.body;
+        
+        const booking = await LogisticsBooking.findByIdAndUpdate(bookingId, updates, { new: true });
+        if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
+        
+        return res.json({ success: true, message: 'Booking updated successfully.', booking });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+};
+
 exports.createRoadmap = async (req, res) => {
     try {
         const { bookingId, segments = [], totalPrice } = req.body;
@@ -264,15 +278,25 @@ exports.getFleetVehicles = async (req, res) => {
 // 2 Add Vehicle API
 exports.addVehicle = async (req, res) => {
     try {
+        const { driverId, categoryId, make, model, year, vin, numberPlate, status } = req.body;
 
-        const {
-            driverId,
-            categoryId,
-            make,
-            model,
-            year,
-            numberPlate
-        } = req.body;
+        if (!numberPlate) {
+            return res.status(400).json({ success: false, message: 'Number Plate is required' });
+        }
+
+        let catId = categoryId;
+        if (!catId) {
+            const vehicleType = (req.body.type || 'cab').toLowerCase();
+            const ServiceCategory = require('../models/ServiceCategory');
+            const category = await ServiceCategory.findOne({ type: vehicleType });
+            if (category) {
+                catId = category._id;
+            } else {
+                const fallback = await ServiceCategory.findOne();
+                if (fallback) catId = fallback._id;
+                else return res.status(400).json({ success: false, message: 'No service categories found. Please create one first.' });
+            }
+        }
 
         const existingVehicle = await Vehicle.findOne({ numberPlate });
 
@@ -283,13 +307,18 @@ exports.addVehicle = async (req, res) => {
             });
         }
 
+        let finalStatus = status || 'inactive';
+        if (finalStatus === 'expired') finalStatus = 'inactive';
+
         const vehicle = await Vehicle.create({
-            driverId,
-            categoryId,
+            driverId: driverId || null,
+            categoryId: catId,
             make,
             model,
             year,
-            numberPlate
+            vin,
+            numberPlate,
+            status: finalStatus
         });
 
         return res.status(201).json({

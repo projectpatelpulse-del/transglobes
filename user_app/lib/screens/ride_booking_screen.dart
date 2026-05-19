@@ -152,6 +152,13 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
         return;
       }
 
+      final first = validPoints.first;
+      final allIdentical = validPoints.every((p) => p.latitude == first.latitude && p.longitude == first.longitude);
+      if (allIdentical) {
+        _mapController.move(first, 15.0);
+        return;
+      }
+
       final bounds = LatLngBounds.fromPoints(validPoints);
 
       _mapController.fitCamera(

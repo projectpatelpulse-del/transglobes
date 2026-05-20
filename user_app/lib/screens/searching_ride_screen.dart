@@ -43,6 +43,8 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
   final MapController _mapController = MapController();
   StreamSubscription? _acceptedSubscription;
   StreamSubscription? _statusSubscription;
+  Timer? _statusPollTimer;
+  bool _hasNavigated = false;
   late double _currentPrice;
 
   double _parseDouble(dynamic val) {
@@ -58,58 +60,98 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
     _currentPrice = double.tryParse(widget.price.replaceAll('₹', '')) ?? 0.0;
     _loadRoute();
     
-    // Listen for ride acceptance
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final authService = ref.read(authServiceProvider);
-      await authService.waitForSession();
-      if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initializeRealtimeUpdates());
+  }
 
-      // Connect to socket to join user room
-      final userProfile = ref.read(fullUserProfileProvider).value;
-      final userId = userProfile?.id;
-      final userName = userProfile?.name;
-      
-      if (userId != null && userId.isNotEmpty) {
-        ref.read(socketServiceProvider).connect(userId, name: userName);
-      } else {
-        final firebaseId = authService.currentUser?.uid;
-        if (firebaseId != null) {
-          ref.read(socketServiceProvider).connect(firebaseId, name: userName);
-        }
+  Future<void> _initializeRealtimeUpdates() async {
+    final authService = ref.read(authServiceProvider);
+    await authService.waitForSession();
+    if (!mounted) return;
+
+    final userProfile = await ref.read(fullUserProfileProvider.future);
+    final mongoUserId = userProfile?.id;
+    final firebaseId = authService.currentUser?.uid;
+    final userName = userProfile?.name;
+
+    final socketRooms = <String>{
+      if (mongoUserId != null && mongoUserId.isNotEmpty) mongoUserId,
+      if (firebaseId != null && firebaseId.isNotEmpty) firebaseId,
+    };
+
+    if (socketRooms.isNotEmpty) {
+      ref.read(socketServiceProvider).connect(
+        socketRooms.first,
+        name: userName,
+        additionalUserIds: socketRooms.skip(1).toList(),
+      );
+    }
+
+    ref.read(socketServiceProvider).joinRide(widget.rideId);
+
+    _acceptedSubscription =
+        ref.read(socketServiceProvider).rideAcceptedStream.listen(_handleRideAcceptedEvent);
+
+    _statusSubscription =
+        ref.read(socketServiceProvider).rideStatusStream.listen(_handleRideStatusEvent);
+
+    await _pollRideStatus();
+    _statusPollTimer?.cancel();
+    _statusPollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollRideStatus());
+  }
+
+  bool _matchesRideId(String? receivedId) {
+    if (receivedId == null) return false;
+    return receivedId.toLowerCase() == widget.rideId.toString().toLowerCase();
+  }
+
+  void _handleRideAcceptedEvent(Map<String, dynamic> data) {
+    debugPrint("Ride accepted socket: ${data['rideId']} (target: ${widget.rideId})");
+    if (_matchesRideId(data['rideId']?.toString())) {
+      _navigateToTracking(data);
+    }
+  }
+
+  void _handleRideStatusEvent(Map<String, dynamic> data) {
+    final status = data['status']?.toString();
+    debugPrint("Ride status socket: $status for ${data['rideId']}");
+    if (!_matchesRideId(data['rideId']?.toString())) return;
+    if (ref.read(rideServiceProvider).isRideAcceptedStatus(status)) {
+      _navigateToTracking(data);
+    }
+  }
+
+  Future<void> _pollRideStatus() async {
+    if (!mounted || _hasNavigated) return;
+
+    try {
+      final rideService = ref.read(rideServiceProvider);
+      final payload = await rideService.fetchRidePayload(widget.rideId);
+      if (payload == null) return;
+
+      final status = payload['status']?.toString();
+      final hasDriver = payload['driverId'] != null ||
+          payload['driver'] != null ||
+          payload['driverSnapshot'] != null;
+
+      if (rideService.isRideAcceptedStatus(status) && hasDriver) {
+        debugPrint("Ride accepted via API poll — navigating");
+        _navigateToTracking({
+          'rideId': widget.rideId,
+          'status': status,
+          'otp': payload['otp'],
+          'fare': payload['fare'] ?? payload['actualFare'] ?? payload['totalPrice'],
+          'driver': payload['driver'] ?? payload['driverSnapshot'],
+        });
       }
-
-      // Join the specific ride room to receive updates for this ride
-      ref.read(socketServiceProvider).joinRide(widget.rideId);
-
-      _acceptedSubscription = ref.read(socketServiceProvider).rideAcceptedStream.listen((data) {
-        final receivedId = data['rideId']?.toString().toLowerCase();
-        final targetId = widget.rideId.toString().toLowerCase();
-        
-        print("🔍 [USER-DEBUG] Ride accepted socket received: $receivedId (Target: $targetId)");
-        
-        if (mounted && receivedId == targetId) {
-          print("✅ [USER-DEBUG] IDs Match! Navigating to Tracking...");
-          _navigateToTracking(data);
-        }
-      });
-
-      _statusSubscription = ref.read(socketServiceProvider).rideStatusStream.listen((data) {
-        final receivedId = data['rideId']?.toString().toLowerCase();
-        final targetId = widget.rideId.toString().toLowerCase();
-        final status = data['status']?.toString().toLowerCase();
-
-        print("🔍 [USER-DEBUG] Ride status update: $status for $receivedId");
-
-        // If a status update comes as 'accepted', treat it as a trigger to navigate
-        if (mounted && receivedId == targetId && status == 'accepted') {
-          print("✅ [USER-DEBUG] Status is 'accepted'! Navigating to Tracking...");
-          _navigateToTracking(data);
-        }
-      });
-    });
+    } catch (e) {
+      debugPrint("Ride status poll failed: $e");
+    }
   }
 
   void _navigateToTracking(Map<String, dynamic> data) {
+    if (!mounted || _hasNavigated) return;
+    _hasNavigated = true;
+    _statusPollTimer?.cancel();
     final negotiatedFare = data['fare'];
     Map<String, dynamic> finalVehicle = widget.vehicle;
     
@@ -126,9 +168,11 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
           dropoff: widget.dropoff,
           vehicle: finalVehicle,
           rideId: widget.rideId,
-          otp: widget.otp,
+          otp: data['otp']?.toString() ?? widget.otp,
           distance: widget.distance,
-          driverData: data['driver'],
+          driverData: data['driver'] is Map
+              ? Map<String, dynamic>.from(data['driver'])
+              : null,
         ),
       ),
     );
@@ -138,6 +182,7 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
   void dispose() {
     _acceptedSubscription?.cancel();
     _statusSubscription?.cancel();
+    _statusPollTimer?.cancel();
     _mapController.dispose();
     super.dispose();
   }

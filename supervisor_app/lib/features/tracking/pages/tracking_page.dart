@@ -6,6 +6,7 @@ import 'package:socket_io_client/socket_io_client.dart' as IO;
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/supervisor_data_provider.dart';
 import '../../../shared/widgets/responsive_layout.dart';
+import '../../../core/network/api_config.dart';
 
 class TrackingPage extends StatefulWidget {
   const TrackingPage({super.key});
@@ -35,7 +36,13 @@ class _TrackingPageState extends State<TrackingPage> {
   }
 
   void _initSocket() {
-    socket = IO.io('http://localhost:8082', IO.OptionBuilder()
+    final String baseApiUrl = ApiConfig.baseUrl;
+    String socketUrl = baseApiUrl;
+    if (baseApiUrl.contains('/api')) {
+      socketUrl = baseApiUrl.split('/api')[0];
+    }
+
+    socket = IO.io(socketUrl, IO.OptionBuilder()
       .setTransports(['websocket'])
       .disableAutoConnect()
       .build());

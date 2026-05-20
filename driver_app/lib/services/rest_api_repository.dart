@@ -29,12 +29,13 @@ class RestApiRepository {
 
     final success = response['success'] ?? (response['token'] != null);
     final token = response['token'];
-    final driverData = response['driver'] ?? response['user'] ?? response['data'];
-    
+    final driverData =
+        response['driver'] ?? response['user'] ?? response['data'];
+
     if (success && token != null) {
       await _auth.saveRestAuth(token, driverData ?? response);
     }
-    
+
     return ApiResponse<Map<String, dynamic>>(
       success: success,
       message: response['message'],
@@ -42,12 +43,14 @@ class RestApiRepository {
     );
   }
 
-  Future<ApiResponse<Map<String, dynamic>>> register(Map<String, dynamic> data) async {
+  Future<ApiResponse<Map<String, dynamic>>> register(
+      Map<String, dynamic> data) async {
     final response = await _api.post('/driver/register', data);
-    
+
     final bool success = response['success'] ?? (response['token'] != null);
     final String? token = response['token'];
-    final driverData = response['driver'] ?? response['user'] ?? response['data'];
+    final driverData =
+        response['driver'] ?? response['user'] ?? response['data'];
 
     if (success && token != null) {
       await _auth.saveRestAuth(token, driverData ?? response);
@@ -64,7 +67,7 @@ class RestApiRepository {
   Future<ApiResponse<DriverModel>> getProfile() async {
     final response = await _api.get('/driver/profile');
     final driverData = response['driver'] ?? response['data'] ?? response;
-    
+
     return ApiResponse<DriverModel>(
       success: response['success'] ?? (driverData != null),
       message: response['message'] ?? '',
@@ -72,7 +75,8 @@ class RestApiRepository {
     );
   }
 
-  Future<ApiResponse<void>> updateStatus({required bool isOnline, String? status}) async {
+  Future<ApiResponse<void>> updateStatus(
+      {required bool isOnline, String? status}) async {
     final response = await _api.put('/driver/status', {
       'isOnline': isOnline,
       if (status != null) 'status': status,
@@ -94,19 +98,76 @@ class RestApiRepository {
     return ApiResponse<void>.fromJson(response, (_) => null);
   }
 
-  Future<ApiResponse<void>> updateBookingStatus(String bookingId, String status) async {
-    final response = await _api.patch('/logistics-bookings/$bookingId/status', {
-      'status': status,
-    });
+  /// Cab ride (History) — first driver to accept wins
+  Future<ApiResponse<void>> assignCabRide(
+    String rideId,
+    String driverId, {
+    double? fare,
+  }) async {
+    final response = await _api.putWithFallback(
+      '/rides/$rideId/assign',
+      '/ride/rides/$rideId/assign',
+      {
+        'driverId': driverId,
+        if (fare != null) 'fare': fare,
+      },
+    );
     return ApiResponse<void>.fromJson(response, (_) => null);
   }
 
-  Future<ApiResponse<void>> completeBooking(String bookingId, double actualFare) async {
-    final response = await _api.patch('/logistics-bookings/$bookingId/status', {
-      'status': 'delivered',
-      'actualFare': actualFare,
-    });
+  Future<ApiResponse<void>> rejectCabRide(String rideId, String driverId) async {
+    final response = await _api.putWithFallback(
+      '/rides/$rideId/reject',
+      '/ride/rides/$rideId/reject',
+      {'driverId': driverId},
+    );
     return ApiResponse<void>.fromJson(response, (_) => null);
+  }
+
+  Future<ApiResponse<void>> updateBookingStatus(
+      String bookingId, String status, {String bookingType = 'CAB'}) async {
+    final type = bookingType.toUpperCase();
+    if (type == 'LOGISTICS' || type == 'SHUTTLE') {
+      String backendStatus = status;
+      if (status == 'ongoing') backendStatus = 'in_transit';
+      if (status == 'completed') backendStatus = 'delivered';
+
+      final response = await _api.patch('/logistics-bookings/$bookingId/status', {
+        'status': backendStatus,
+      });
+      return ApiResponse<void>.fromJson(response, (_) => null);
+    } else {
+      final response = await _api.putWithFallback(
+        '/rides/$bookingId/status',
+        '/ride/rides/$bookingId/status',
+        {
+          'status': status,
+        },
+      );
+      return ApiResponse<void>.fromJson(response, (_) => null);
+    }
+  }
+
+  Future<ApiResponse<void>> completeBooking(
+      String bookingId, double actualFare, {String bookingType = 'CAB'}) async {
+    final type = bookingType.toUpperCase();
+    if (type == 'LOGISTICS' || type == 'SHUTTLE') {
+      final response = await _api.patch('/logistics-bookings/$bookingId/status', {
+        'status': 'delivered',
+        'actualFare': actualFare,
+      });
+      return ApiResponse<void>.fromJson(response, (_) => null);
+    } else {
+      final response = await _api.putWithFallback(
+        '/rides/$bookingId/complete',
+        '/ride/rides/$bookingId/complete',
+        {
+          'status': 'completed',
+          'actualFare': actualFare,
+        },
+      );
+      return ApiResponse<void>.fromJson(response, (_) => null);
+    }
   }
 
   // --- EARNINGS & WALLET ---
@@ -125,10 +186,16 @@ class RestApiRepository {
       (data) => (data as List).map((e) => BookingModel.fromJson(e)).toList(),
     );
   }
-  Future<ApiResponse<void>> updateLocation(double lat, double lng) async {
-    final response = await _api.post('/driver/location', {
-      'lat': lat,
-      'lng': lng,
+
+  Future<ApiResponse<void>> updateLocation(
+    double lat,
+    double lng, {
+    double? heading,
+  }) async {
+    final response = await _api.put('/driver/location', {
+      'latitude': lat,
+      'longitude': lng,
+      if (heading != null) 'heading': heading,
     });
     return ApiResponse<void>.fromJson(response, (_) => null);
   }

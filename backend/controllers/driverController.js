@@ -720,11 +720,20 @@ const updateLocation = async (req, res) => {
         });
 
         if (activeRide && req.io) {
-            req.io.to(activeRide.userId.toString()).emit("driver_location_update", {
-                rideId: activeRide._id,
+            const rideId = activeRide._id.toString();
+            const heading = Number(req.body.heading || 0);
+            const locationPayload = {
+                rideId,
                 latitude,
-                longitude
-            });
+                longitude,
+                heading,
+            };
+            let emitter = req.io.to(rideId);
+            const userId = activeRide.userId?._id?.toString?.() || activeRide.userId?.toString?.();
+            if (userId) {
+                emitter = emitter.to(userId);
+            }
+            emitter.emit("driver_location_update", locationPayload);
         }
 
         res.json({ success: true, location: driver.location });

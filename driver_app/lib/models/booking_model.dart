@@ -11,6 +11,8 @@ class BookingModel {
   final int etaMinutes;
   final String vehicleType;
   final String subType;
+  /// CAB | LOGISTICS | SHUTTLE — from socket / API `type` or `bookingCategory`
+  final String dispatchType;
   final String status; // pending, accepted, on_the_way, arrived, started, completed, cancelled
   final DateTime createdAt;
   final String? otp;
@@ -46,6 +48,7 @@ class BookingModel {
     required this.etaMinutes,
     required this.vehicleType,
     required this.subType,
+    this.dispatchType = 'CAB',
     required this.status,
     required this.createdAt,
     this.otp,
@@ -145,16 +148,34 @@ class BookingModel {
       return def;
     }
 
-    String deriveVehicleType(String? mode) {
-      if (mode == null) return 'cab';
-      final m = mode.toLowerCase();
+    final mode = json['rideMode']?.toString() ??
+        json['modeOfTravel']?.toString() ??
+        json['vehicleType']?.toString();
+
+    String deriveVehicleType(String? rideMode) {
+      if (rideMode == null) return 'cab';
+      final m = rideMode.toLowerCase();
       if (['pickup', 'mini_truck', 'container', 'flatbed', 'ace', 'pickup8ft', '3wheeler', 'truck', 'train', 'flight', 'ship', 'cargo', 'logistics', 'sea', 'sea cargo'].contains(m)) {
         return 'truck';
       }
-      if (['mini_bus', 'standard', 'luxury', 'sleeper', 'bus'].contains(m)) {
+      if (['mini_bus', 'standard', 'luxury', 'sleeper', 'bus', 'shuttle'].contains(m)) {
         return 'bus';
       }
       return 'cab';
+    }
+
+    String resolveDispatchType() {
+      final raw = (json['type'] ?? json['bookingCategory'] ?? json['displayType'] ?? '')
+          .toString()
+          .toUpperCase();
+      if (raw == 'CAB' || raw == 'RETAIL' || raw == 'RIDE') return 'CAB';
+      if (raw == 'SHUTTLE' || raw.contains('BUS')) return 'SHUTTLE';
+      if (raw == 'LOGISTICS' || raw.contains('LOGISTIC')) return 'LOGISTICS';
+      if (json['locations'] is List && json['rideMode'] != null) return 'CAB';
+      if (json['items'] is List && (json['items'] as List).isNotEmpty) {
+        return deriveVehicleType(mode) == 'bus' ? 'SHUTTLE' : 'LOGISTICS';
+      }
+      return 'CAB';
     }
 
     String mapStatus(String? s) {
@@ -187,7 +208,7 @@ class BookingModel {
 
     final pickupRaw = json['pickup'] ?? json['pickupAddress'];
     final dropRaw   = json['dropoff'] ?? json['dropAddress'] ?? json['receivedAddress'];
-    final mode = json['rideMode']?.toString() ?? json['modeOfTravel']?.toString() ?? json['vehicleType']?.toString();
+    final dispatchType = resolveDispatchType();
 
     return BookingModel(
       id: json['_id'] ?? json['id'] ?? '',
@@ -201,7 +222,8 @@ class BookingModel {
           : parseDouble(json['distance']?.toString().replaceAll(' km', '')),
       etaMinutes: parseInt(json['etaMinutes'], 10),
       vehicleType: deriveVehicleType(mode),
-      subType: mode?.toUpperCase() ?? 'LOGISTICS',
+      subType: mode?.toUpperCase() ?? dispatchType,
+      dispatchType: dispatchType,
       status: mapStatus(json['status']),
       createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt']) : DateTime.now(),
       otp: json['otp']?.toString(),
@@ -225,6 +247,34 @@ class BookingModel {
       estimatedDate: json['estimatedDate']?.toString(),
       segments: (json['segments'] as List?)?.map((s) => BookingSegment.fromJson(s)).toList() ?? [],
     );
+  }
+
+  /// Map for live ride-request popup (socket + polling).
+  Map<String, dynamic> toRideRequestMap() {
+    return {
+      'id': id,
+      'userName': userName,
+      'phone': userPhone,
+      'pick': pickupAddress,
+      'drop': dropAddress,
+      'fare': fare,
+      'distance': distanceKm > 0 ? '${distanceKm.toStringAsFixed(1)} km' : '—',
+      'rideMode': subType,
+      'vehicleType': vehicleType,
+      'type': dispatchType,
+      'bookingCategory': dispatchType.toLowerCase(),
+      'status': status,
+      'pickupLat': pickupLat,
+      'pickupLng': pickupLng,
+      'dropLat': dropLat,
+      'dropLng': dropLng,
+      'userId': userId,
+      'otp': otp,
+      'transportName': transportName,
+      'transportNumber': transportNumber,
+      'estimatedTime': estimatedTime,
+      'estimatedDate': estimatedDate,
+    };
   }
 }
 

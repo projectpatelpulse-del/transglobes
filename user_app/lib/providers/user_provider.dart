@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../services/api_service.dart';
 import '../services/auth_service.dart';
 
 import '../models/user_model.dart';
@@ -31,7 +30,7 @@ class UserProfileNotifier extends AsyncNotifier<UserModel?> {
           name: userData['name']?.toString() ?? '',
           email: userData['email']?.toString() ?? '',
           phoneNumber: userData['phone']?.toString() ?? userData['mobileNumber']?.toString() ?? '',
-          profilePic: userData['profilePic']?.toString(),
+          profilePic: userData['profilePic']?.toString() ?? userData['imageUrl']?.toString(),
         );
       }
       

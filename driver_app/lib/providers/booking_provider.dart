@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/driver_service.dart';
 import '../services/socket_service.dart';
 import '../models/booking_model.dart';
+import '../features/driver/controllers/driver_providers.dart';
+import 'active_ride_tracking_provider.dart';
 
 class BookingNotifier extends Notifier<List<BookingModel>> {
   Timer? _pollingTimer;
@@ -28,9 +30,7 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
     socket.newRideStream.listen((data) {
       try {
         final booking = BookingModel.fromJson(data);
-        if (_rejectedIds.contains(booking.id)) return;
-        if (booking.status == 'pending_for_driver') return;
-        addBooking(booking);
+        addIncomingRequest(booking);
       } catch (e) {
         print('Error parsing socket new_ride: $e');
       }
@@ -151,12 +151,26 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
         .map((item) => item.id == id ? item.copyWith(status: 'accepted') : item)
         .toList();
 
+    ref.read(activeRideTrackingProvider.notifier).state = ActiveRideTracking(
+      rideId: id,
+      userId: b.userId ?? '',
+    );
+
     try {
       final service = ref.read(driverServiceProvider);
       if (isLogistics) {
         await service.acceptBooking(id);
       } else {
-        await service.acceptRide(id);
+        final profileState = ref.read(driverProfileControllerProvider);
+        final driverId = profileState.data?.id ?? '';
+        final isShuttle = b.subType.toLowerCase() == 'shuttle' ||
+            b.vehicleType.toLowerCase() == 'bus' ||
+            b.vehicleType.toLowerCase().contains('shuttle');
+        await service.acceptRide(
+          id,
+          driverId: driverId,
+          bookingType: isShuttle ? 'SHUTTLE' : 'CAB',
+        );
       }
     } catch (e) {
       print('❗️ Error accepting booking: $e');
@@ -186,7 +200,16 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
       if (isLogistics) {
         await service.rejectBooking(id);
       } else {
-        await service.rejectRide(id);
+        final profileState = ref.read(driverProfileControllerProvider);
+        final driverId = profileState.data?.id ?? '';
+        final isShuttle = b.subType.toLowerCase() == 'shuttle' ||
+            b.vehicleType.toLowerCase() == 'bus' ||
+            b.vehicleType.toLowerCase().contains('shuttle');
+        await service.rejectRide(
+          id,
+          driverId: driverId,
+          bookingType: isShuttle ? 'SHUTTLE' : 'CAB',
+        );
       }
     } catch (e) {
       print('❗️ Error rejecting booking: $e');
@@ -204,6 +227,13 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
   Future<void> updateStatus(String id, String newStatus,
       {double? actualFare}) async {
     _updatingIds.add(id);
+
+    final booking = state.cast<BookingModel?>().firstWhere(
+      (b) => b?.id == id,
+      orElse: () => null,
+    );
+    final bookingType = booking?.dispatchType ?? 'CAB';
+
     state = state
         .map((b) => b.id == id ? b.copyWith(status: newStatus) : b)
         .toList();
@@ -211,9 +241,9 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
     try {
       final service = ref.read(driverServiceProvider);
       if (newStatus == 'completed' && actualFare != null) {
-        await service.completeRide(id, actualFare);
+        await service.completeRide(id, actualFare, bookingType: bookingType);
       } else {
-        await service.updateRideStatus(id, newStatus);
+        await service.updateRideStatus(id, newStatus, bookingType: bookingType);
       }
     } catch (e) {
       print('❗️ Error syncing status: $e');
@@ -231,8 +261,18 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
   void addBooking(BookingModel booking) {
     if (state.any((b) => b.id == booking.id)) return;
     if (_rejectedIds.contains(booking.id)) return;
-    if (booking.status == 'pending' || booking.status == 'pending_for_driver')
+    if (booking.status == 'pending' || booking.status == 'pending_for_driver') {
       return;
+    }
+    state = [booking, ...state];
+  }
+
+  /// Incoming dispatch (cab or approved logistics/shuttle) for the requests list.
+  void addIncomingRequest(BookingModel booking) {
+    if (state.any((b) => b.id == booking.id)) return;
+    if (_rejectedIds.contains(booking.id)) return;
+    const incoming = {'pending', 'pending_for_driver'};
+    if (!incoming.contains(booking.status)) return;
     state = [booking, ...state];
   }
 
@@ -273,12 +313,15 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
 final bookingProvider =
     NotifierProvider<BookingNotifier, List<BookingModel>>(BookingNotifier.new);
 
-final pendingBookingsProvider = Provider<List<BookingModel>>((ref) {
-  return ref
-      .watch(bookingProvider)
-      .where((b) => b.status == 'processing')
-      .toList();
+/// Open jobs waiting for a driver (cab + approved logistics/shuttle).
+final incomingRideRequestsProvider = Provider<List<BookingModel>>((ref) {
+  return ref.watch(bookingProvider).where((b) {
+    return b.status == 'pending' || b.status == 'pending_for_driver';
+  }).toList();
 });
+
+@Deprecated('Use incomingRideRequestsProvider')
+final pendingBookingsProvider = incomingRideRequestsProvider;
 
 final activeBookingsProvider = Provider<List<BookingModel>>((ref) {
   return ref

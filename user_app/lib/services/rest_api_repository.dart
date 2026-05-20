@@ -75,7 +75,7 @@ class RestApiRepository {
   Future<ApiResponse<void>> logout(String deviceId) async {
     final response = await _api.post('/auth/logout', {'deviceId': deviceId});
     await _auth.clearRestAuth();
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   // --- USER PROFILE ---
@@ -94,9 +94,9 @@ class RestApiRepository {
     String? profilePic,
   }) async {
     final response = await _api.put('/user/profile', {
-      if (name != null) 'name': name,
-      if (phone != null) 'mobileNumber': phone,
-      if (profilePic != null) 'profilePic': profilePic,
+      'name': ?name,
+      'mobileNumber': ?phone,
+      'profilePic': ?profilePic,
     });
     return ApiResponse<Map<String, dynamic>>.fromJson(
       response,
@@ -107,11 +107,12 @@ class RestApiRepository {
   // --- BOOKINGS ---
 
   Future<ApiResponse<BookingModel>> createBooking(Map<String, dynamic> bookingData) async {
-    final String type = bookingData['type'] ?? '';
+    final String type = (bookingData['type'] ?? '').toString().toLowerCase();
     String endpoint = '/bookings/create';
     Map<String, dynamic> payload = bookingData;
 
     if (type == 'ride') {
+      // Cab (Ola/Uber): instant broadcast to all online drivers
       endpoint = '/ride/book';
       payload = {
         'rideMode': bookingData['vehicleType'],
@@ -121,7 +122,48 @@ class RestApiRepository {
         'locations': {
           'pickup': bookingData['pickupLocation'],
           'dropoff': bookingData['dropLocation'],
-        }
+        },
+      };
+    } else if (type == 'logistics' || type == 'shuttle') {
+      // Logistics & shuttle: admin/supervisor first, drivers after roadmap approval
+      final user = _auth.currentUser;
+      final userId = user?.uid?.toString() ?? bookingData['userId']?.toString();
+      final pickup = bookingData['pickupLocation'] as Map<String, dynamic>?;
+      final dropoff = bookingData['dropLocation'] as Map<String, dynamic>?;
+      payload = {
+        'userId': userId,
+        'userName': bookingData['userName'] ?? user?.displayName,
+        'userPhone': bookingData['userPhone'] ?? user?.phoneNumber?.toString(),
+        'bookingCategory': type,
+        'type': type,
+        'pickup': pickup != null
+            ? {
+                'name': pickup['title'] ?? pickup['name'],
+                'address': pickup['address'] ?? pickup['title'],
+                'lat': pickup['latitude'] ?? pickup['lat'],
+                'lng': pickup['longitude'] ?? pickup['lng'],
+              }
+            : bookingData['pickup'],
+        'dropoff': dropoff != null
+            ? {
+                'name': dropoff['title'] ?? dropoff['name'],
+                'address': dropoff['address'] ?? dropoff['title'],
+                'lat': dropoff['latitude'] ?? dropoff['lat'],
+                'lng': dropoff['longitude'] ?? dropoff['lng'],
+              }
+            : bookingData['dropoff'],
+        'distanceKm': bookingData['distance'] ?? bookingData['distanceKm'],
+        'vehicleType': bookingData['vehicleType'],
+        'vehiclePrice': bookingData['fare'] ?? bookingData['vehiclePrice'],
+        'totalPrice': bookingData['fare'] ?? bookingData['totalPrice'],
+        'items': bookingData['items'],
+        'helperCount': bookingData['helperCount'],
+        'helperCost': bookingData['helperCost'],
+        'discountAmount': bookingData['discount'] ?? bookingData['discountAmount'],
+        'appliedCoupon': bookingData['couponCode'] ?? bookingData['appliedCoupon'],
+        'pickupAddress': bookingData['pickupAddressDetails'] ?? bookingData['pickupAddress'],
+        'receivedAddress': bookingData['deliveryAddressDetails'] ?? bookingData['receivedAddress'],
+        'paymentMode': bookingData['paymentMethod'] ?? 'cash',
       };
     }
 
@@ -139,10 +181,24 @@ class RestApiRepository {
 
 
   Future<ApiResponse<BookingModel>> getBookingDetails(String bookingId) async {
-    final response = await _api.get('/ride/$bookingId');
+    final response = await _api.getWithFallback(
+      '/rides/$bookingId',
+      '/ride/$bookingId',
+    );
     return ApiResponse<BookingModel>.fromJson(
       response,
-      (data) => BookingModel.fromJson(data),
+      (data) => BookingModel.fromJson(Map<String, dynamic>.from(data as Map)),
+    );
+  }
+
+  /// Driver name, phone, vehicle + booking OTP after accept.
+  Future<ApiResponse<Map<String, dynamic>>> getDriverDetailsForBooking(
+    String bookingId,
+  ) async {
+    final response = await _api.get('/user/booking/$bookingId/driver-details');
+    return ApiResponse<Map<String, dynamic>>.fromJson(
+      response,
+      (data) => Map<String, dynamic>.from(data as Map),
     );
   }
 
@@ -150,7 +206,7 @@ class RestApiRepository {
     final response = await _api.post('/ride/$bookingId/cancel', {
       'reason': reason,
     });
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   Future<ApiResponse<List<BookingModel>>> getBookingHistory({int page = 1, int limit = 20}) async {
@@ -176,7 +232,7 @@ class RestApiRepository {
       'amount': amount,
       'paymentMethod': paymentMethod,
     });
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   Future<ApiResponse<List<WalletTransaction>>> getWalletHistory({int page = 1}) async {

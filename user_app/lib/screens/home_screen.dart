@@ -324,6 +324,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   final authCtrl = ref.read(authControllerProvider.notifier);
                   // We could get real device ID here, using generic for now
                   await authCtrl.logout('user-device-id', authService: authService);
+                  
+                  if (context.mounted) {
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (context) => const LoginScreen()),
+                      (route) => false,
+                    );
+                  }
                 }, isDestructive: true),
               ],
             ),
@@ -1305,29 +1312,63 @@ class _ActivityTabState extends ConsumerState<ActivityTab>
     super.dispose();
   }
 
+  String _resolveBookingLabel(Map<String, dynamic> ride) {
+    final display = ride['displayType']?.toString();
+    if (display != null && display.isNotEmpty) return display.toUpperCase();
+
+    final category = (ride['bookingCategory'] ?? ride['type'] ?? '').toString().toLowerCase();
+    if (category == 'cab' || ride['rideMode'] != null && ride['locations'] is List) {
+      return 'CAB';
+    }
+    if (category == 'shuttle') return 'SHUTTLE';
+    if (category == 'logistics' || ride['items'] is List) return 'LOGISTICS';
+
+    final vehicle = (ride['vehicleType'] ?? ride['rideMode'] ?? '').toString().toLowerCase();
+    if (vehicle.contains('bus') || vehicle.contains('shuttle')) return 'SHUTTLE';
+    if (vehicle.contains('truck') ||
+        vehicle.contains('train') ||
+        vehicle.contains('flight') ||
+        vehicle.contains('cargo') ||
+        vehicle.contains('logistics')) {
+      return 'LOGISTICS';
+    }
+    if (rideModelHasCabShape(ride)) return 'CAB';
+    return 'RIDE';
+  }
+
+  bool rideModelHasCabShape(Map<String, dynamic> ride) {
+    return ride['locations'] is List && (ride['locations'] as List).length >= 2;
+  }
+
   Map<String, dynamic> _formatRide(BookingModel rideModel) {
     final ride = rideModel.rawJson;
     final status = (ride['status'] ?? 'pending').toString().toLowerCase();
-    final vehicle = ride['vehicleType'] ?? ride['type'] ?? 'Logistics';
+    final label = _resolveBookingLabel(ride);
     final locations = ride['locations'] as List?;
-    final pickup = ride['pickupAddress']?['label'] ?? 
-                   ride['pickup']?['name'] ?? 
-                   (locations != null && locations.isNotEmpty ? locations[0]['address'] ?? locations[0]['title'] : null) ?? 
-                   'Pickup';
-    final drop = ride['receivedAddress']?['label'] ?? 
-                 ride['dropoff']?['name'] ?? 
-                 (locations != null && locations.length > 1 ? locations[1]['address'] ?? locations[1]['title'] : null) ?? 
-                 'Delivery';
+    final pickup = ride['pickupAddress']?['label'] ??
+        ride['pickup']?['address'] ??
+        ride['pickup']?['name'] ??
+        (locations != null && locations.isNotEmpty
+            ? locations[0]['address'] ?? locations[0]['title']
+            : null) ??
+        'Pickup';
+    final drop = ride['receivedAddress']?['label'] ??
+        ride['dropoff']?['address'] ??
+        ride['dropoff']?['name'] ??
+        (locations != null && locations.length > 1
+            ? locations[1]['address'] ?? locations[1]['title']
+            : null) ??
+        'Delivery';
     final dateObj = ride['createdAt'] != null ? DateTime.tryParse(ride['createdAt'])?.toLocal() : null;
     final dateStr = dateObj != null ? '${dateObj.day}/${dateObj.month}/${dateObj.year}' : (ride['date'] ?? 'N/A');
     final price = ride['totalPrice'] ?? ride['fare'] ?? ride['estimatedFare'] ?? 0.0;
-    
+
     IconData icon = Icons.directions_car;
     Color color = Colors.blue;
-    if (vehicle.toString().toLowerCase().contains('bus') || vehicle.toString().toLowerCase().contains('shuttle')) {
+    if (label == 'SHUTTLE') {
       icon = Icons.directions_bus;
       color = Colors.purple;
-    } else if (vehicle.toString().toLowerCase().contains('logistics') || vehicle.toString().toLowerCase().contains('truck')) {
+    } else if (label == 'LOGISTICS') {
       icon = Icons.local_shipping;
       color = Colors.orange;
     }
@@ -1337,7 +1378,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab>
       'from': pickup,
       'to': drop,
       'price': '₹${(double.tryParse(price.toString()) ?? 0.0).toStringAsFixed(2)}',
-      'type': vehicle.toString().toUpperCase(),
+      'type': label,
       'icon': icon,
       'color': color,
       'status': status,
@@ -1512,12 +1553,12 @@ class _ActivityTabState extends ConsumerState<ActivityTab>
                           Navigator.pop(sheetContext); // Close bottom sheet
                           
                           if (response.success) {
-                            ScaffoldMessenger.of(this.context).showSnackBar(
+                            ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text("Ride Cancelled Successfully")),
                             );
                             _fetchBookings(); // Refresh bookings list
                           } else {
-                            ScaffoldMessenger.of(this.context).showSnackBar(
+                            ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text("Failed to cancel: ${response.message}")),
                             );
                           }
@@ -1526,7 +1567,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab>
                         if (sheetContext.mounted) {
                           Navigator.pop(sheetContext); // Close loading indicator
                           Navigator.pop(sheetContext); // Close bottom sheet
-                          ScaffoldMessenger.of(this.context).showSnackBar(
+                          ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text("Error cancelling: $e")),
                           );
                         }

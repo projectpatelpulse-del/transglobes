@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/supervisor_data_provider.dart';
+import '../../../core/network/api_config.dart';
 
 class ShipmentTrackingDetailsPage extends StatefulWidget {
   final String bookingId;
@@ -34,7 +35,13 @@ class _ShipmentTrackingDetailsPageState extends State<ShipmentTrackingDetailsPag
 
   void _initSocket() {
     // Connect to the backend socket
-    socket = IO.io('http://localhost:8082', IO.OptionBuilder()
+    final String baseApiUrl = ApiConfig.baseUrl;
+    String socketUrl = baseApiUrl;
+    if (baseApiUrl.contains('/api')) {
+      socketUrl = baseApiUrl.split('/api')[0];
+    }
+
+    socket = IO.io(socketUrl, IO.OptionBuilder()
       .setTransports(['websocket'])
       .disableAutoConnect()
       .build());

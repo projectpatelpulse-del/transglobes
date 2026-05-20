@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const LogisticsBooking = require('../models/LogisticsBooking');
+const ShuttleBooking = require('../models/ShuttleBooking');
 const Driver = require('../models/Driver');
 const Vehicle = require('../models/Vehicle');   //add Vehicle schemmea 
 const LiveTracking = require('../models/LiveTracking'); // add for for live Tracking 
@@ -14,11 +15,21 @@ exports.queue = async (req, res) => {
         if (urgency) filter.deliveryUrgency = urgency;
 
         const skip = (Number(page) - 1) * Number(limit);
-        const [bookings, total] = await Promise.all([
-            LogisticsBooking.find(filter).sort({ createdAt: 1 }).skip(skip).limit(Number(limit)),
-            LogisticsBooking.countDocuments(filter),
+        const [logistics, shuttles] = await Promise.all([
+            LogisticsBooking.find(filter).sort({ createdAt: 1 }),
+            ShuttleBooking.find(filter).populate('routeId').sort({ createdAt: 1 }),
         ]);
-        return res.json({ success: true, bookings, total, page: Number(page), limit: Number(limit) });
+
+        let bookings = [
+            ...logistics.map(b => ({ ...b.toObject(), type: 'LOGISTICS' })),
+            ...shuttles.map(b => ({ ...b.toObject(), type: 'SHUTTLE' }))
+        ];
+
+        bookings.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        const total = bookings.length;
+        const sliced = bookings.slice(skip, skip + Number(limit));
+
+        return res.json({ success: true, bookings: sliced, total, page: Number(page), limit: Number(limit) });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
@@ -30,11 +41,18 @@ exports.claimBooking = async (req, res) => {
         const update = { status: 'claimed', claimedAt: new Date() };
         if (mongoose.Types.ObjectId.isValid(String(actorId || ''))) update.claimedBy = actorId;
 
-        const booking = await LogisticsBooking.findOneAndUpdate(
+        let booking = await LogisticsBooking.findOneAndUpdate(
             { _id: req.params.bookingId, status: 'pending' },
             update,
             { new: true }
         );
+        if (!booking) {
+            booking = await ShuttleBooking.findOneAndUpdate(
+                { _id: req.params.bookingId, status: 'pending' },
+                update,
+                { new: true }
+            );
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Pending booking not found.' });
         return res.json({ success: true, message: 'Booking claimed successfully.', bookingId: booking._id });
     } catch (err) {
@@ -47,7 +65,10 @@ exports.updateBooking = async (req, res) => {
         const { bookingId } = req.params;
         const updates = req.body;
         
-        const booking = await LogisticsBooking.findByIdAndUpdate(bookingId, updates, { new: true });
+        let booking = await LogisticsBooking.findByIdAndUpdate(bookingId, updates, { new: true });
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(bookingId, updates, { new: true });
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
         
         return res.json({ success: true, message: 'Booking updated successfully.', booking });
@@ -59,11 +80,18 @@ exports.updateBooking = async (req, res) => {
 exports.createRoadmap = async (req, res) => {
     try {
         const { bookingId, segments = [], totalPrice } = req.body;
-        const booking = await LogisticsBooking.findByIdAndUpdate(
+        let booking = await LogisticsBooking.findByIdAndUpdate(
             bookingId,
             { segments, totalPrice, status: 'processing', roadmapStatus: 'draft' },
             { new: true }
         );
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(
+                bookingId,
+                { segments, totalPrice, status: 'processing', roadmapStatus: 'draft' },
+                { new: true }
+            );
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
         return res.status(201).json({ success: true, message: 'Roadmap created.', roadmap: booking });
     } catch (err) {
@@ -73,7 +101,10 @@ exports.createRoadmap = async (req, res) => {
 
 exports.getRoadmap = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findById(req.params.roadmapId).populate('driverId segments.driverId');
+        let booking = await LogisticsBooking.findById(req.params.roadmapId).populate('driverId segments.driverId');
+        if (!booking) {
+            booking = await ShuttleBooking.findById(req.params.roadmapId).populate('driverId segments.driverId');
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Roadmap not found.' });
         return res.json({ success: true, roadmap: booking });
     } catch (err) {
@@ -83,7 +114,10 @@ exports.getRoadmap = async (req, res) => {
 
 exports.addSegment = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: req.body } }, { new: true });
+        let booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: req.body } }, { new: true });
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: req.body } }, { new: true });
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Roadmap not found.' });
         return res.status(201).json({ success: true, roadmap: booking });
     } catch (err) {
@@ -93,11 +127,18 @@ exports.addSegment = async (req, res) => {
 
 exports.updateSegment = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findOneAndUpdate(
+        let booking = await LogisticsBooking.findOneAndUpdate(
             { _id: req.params.roadmapId, 'segments._id': req.params.segId },
             { $set: Object.fromEntries(Object.entries(req.body).map(([key, value]) => [`segments.$.${key}`, value])) },
             { new: true }
         );
+        if (!booking) {
+            booking = await ShuttleBooking.findOneAndUpdate(
+                { _id: req.params.roadmapId, 'segments._id': req.params.segId },
+                { $set: Object.fromEntries(Object.entries(req.body).map(([key, value]) => [`segments.$.${key}`, value])) },
+                { new: true }
+            );
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Segment not found.' });
         return res.json({ success: true, roadmap: booking });
     } catch (err) {
@@ -107,7 +148,10 @@ exports.updateSegment = async (req, res) => {
 
 exports.deleteSegment = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { $pull: { segments: { _id: req.params.segId } } }, { new: true });
+        let booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { $pull: { segments: { _id: req.params.segId } } }, { new: true });
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(req.params.roadmapId, { $pull: { segments: { _id: req.params.segId } } }, { new: true });
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Roadmap not found.' });
         return res.json({ success: true, roadmap: booking });
     } catch (err) {
@@ -117,9 +161,59 @@ exports.deleteSegment = async (req, res) => {
 
 exports.approveRoadmap = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { roadmapStatus: 'approved', status: 'processing' }, { new: true });
+        let booking = await LogisticsBooking.findByIdAndUpdate(
+            req.params.roadmapId, 
+            { roadmapStatus: 'approved', status: 'pending_for_driver' }, 
+            { new: true }
+        );
+        let isShuttle = false;
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(
+                req.params.roadmapId, 
+                { roadmapStatus: 'approved', status: 'pending_for_driver' }, 
+                { new: true }
+            );
+            isShuttle = true;
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Roadmap not found.' });
-        return res.json({ success: true, message: 'Roadmap approved and user notified.', roadmap: booking });
+
+        if (req.io) {
+            const socketData = {
+                id: booking._id.toString(),
+                userName: booking.userName || 'Customer',
+                phone: booking.userPhone || '',
+                pick: booking.pickup?.address || booking.pickup?.name || 'Pickup Location',
+                drop: booking.dropoff?.address || booking.dropoff?.name || 'Dropoff Location',
+                pickupLat: booking.pickup?.latitude || booking.pickup?.lat,
+                pickupLng: booking.pickup?.longitude || booking.pickup?.lng,
+                dropLat: booking.dropoff?.latitude || booking.dropoff?.lat,
+                dropLng: booking.dropoff?.longitude || booking.dropoff?.lng,
+                distance: `${booking.distanceKm || 0} km`,
+                fare: booking.totalPrice || booking.vehiclePrice || 0,
+                rideMode: booking.vehicleType || (isShuttle ? 'Shuttle' : 'flatbed'),
+                status: 'pending_for_driver',
+                roadmapStatus: 'approved',
+                userId: booking.userId?.toString(),
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS',
+                bookingCategory: isShuttle ? 'shuttle' : (booking.bookingCategory || 'logistics'),
+                railwayStation: booking.railwayStation,
+                transportName: booking.transportName,
+                transportNumber: booking.transportNumber,
+                estimatedTime: booking.estimatedTime,
+                estimatedDate: booking.estimatedDate,
+                message: isShuttle
+                    ? 'Shuttle roadmap approved — available for drivers'
+                    : 'Logistics roadmap approved — available for drivers',
+            };
+
+            const { broadcastNewRideToOnlineDrivers } = require('../utils/driverDispatch');
+            await broadcastNewRideToOnlineDrivers(req.io, socketData, {
+                pushTitle: isShuttle ? 'New shuttle job' : 'New logistics job',
+                pushBody: `${socketData.pick} → ${socketData.drop}`,
+            });
+        }
+
+        return res.json({ success: true, message: 'Roadmap approved and booking sent to drivers.', roadmap: booking });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
@@ -127,7 +221,10 @@ exports.approveRoadmap = async (req, res) => {
 
 exports.adjustPricing = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { totalPrice: req.body.totalPrice }, { new: true });
+        let booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { totalPrice: req.body.totalPrice }, { new: true });
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(req.params.roadmapId, { totalPrice: req.body.totalPrice }, { new: true });
+        }
         if (!booking) return res.status(404).json({ success: false, message: 'Roadmap not found.' });
         return res.json({ success: true, roadmap: booking });
     } catch (err) {
@@ -534,43 +631,58 @@ exports.getLiveFleet = async (req, res) => {
 // 3)Get Single Shipment Tracking
 
 exports.getShipmentTracking = async (req, res) => {
-
     try {
-
         const { bookingId } = req.params;
 
         const tracking = await LiveTracking.findOne({ bookingId })
+            .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate photo email')
+            .populate('bookingId');
 
-            .populate(
-                'driverId',
-                'name mobileNumber vehicleModel vehicleNumberPlate'
-            )
+        if (tracking) {
+            return res.status(200).json({ success: true, data: tracking });
+        }
 
-            .populate(
-                'bookingId'
-            );
+        let booking = await LogisticsBooking.findById(bookingId)
+            .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate photo email location');
+        if (!booking) {
+            booking = await ShuttleBooking.findById(bookingId)
+                .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate photo email location');
+        }
 
-        if (!tracking) {
-
+        if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: 'Tracking data not found'
+                message: 'Tracking data not found',
             });
         }
 
-        res.status(200).json({
+        const driverDoc = booking.driverId;
+        const snapshot = booking.driverSnapshot;
+        const driverPayload = driverDoc || (snapshot
+            ? {
+                _id: snapshot.driver_id,
+                name: snapshot.name,
+                mobileNumber: snapshot.phone,
+                vehicleModel: snapshot.vehicle_name,
+                vehicleNumberPlate: snapshot.vehicle_number,
+                photo: snapshot.photo,
+            }
+            : null);
+
+        const coords = driverDoc?.location?.coordinates;
+        return res.status(200).json({
             success: true,
-            data: tracking
+            data: {
+                bookingId: booking,
+                driverId: driverPayload,
+                status: booking.status,
+                latitude: coords?.[1] || null,
+                longitude: coords?.[0] || null,
+            },
         });
-
     } catch (error) {
-
         console.error('Shipment Tracking Error:', error);
-
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
+        return res.status(500).json({ success: false, message: error.message });
     }
 };
 

@@ -53,9 +53,30 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
     super.dispose();
   }
 
+  VehicleType _vehicleTypeFromRide() {
+    final raw = (widget.rideData?['type'] ??
+            widget.rideData?['bookingCategory'] ??
+            'CAB')
+        .toString()
+        .toUpperCase();
+    if (raw == 'CAB' || raw == 'RETAIL' || raw == 'RIDE') {
+      return VehicleType.cab;
+    }
+    if (raw == 'SHUTTLE' || raw.contains('BUS')) {
+      return VehicleType.bus;
+    }
+    return VehicleType.truck;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final vehicleType = ref.watch(vehicleTypeProvider);
+    if (widget.rideData == null || widget.rideData!['id'] == null) {
+      return const SizedBox.shrink();
+    }
+
+    final vehicleType = _vehicleTypeFromRide();
+    final customerName = widget.rideData?['userName']?.toString() ?? 'Customer';
+    final customerPhone = widget.rideData?['phone']?.toString() ?? '';
 
     return SlideTransition(
       position: _slideAnimation,
@@ -246,9 +267,11 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                     const SizedBox(width: 8),
                     _buildChip(Icons.access_time, 'Live', AppTheme.darkTextSecondary),
                     const SizedBox(width: 8),
-                    _buildChip(Icons.person, widget.rideData?['userName'] ?? 'User', AppTheme.earningsAmber),
-                    const SizedBox(width: 8),
-                    _buildChip(Icons.phone, widget.rideData?['phone'] ?? '', Colors.blue),
+                    _buildChip(Icons.person, customerName, AppTheme.earningsAmber),
+                    if (customerPhone.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _buildChip(Icons.phone, customerPhone, Colors.blue),
+                    ],
                   ],
                 ),
               ),
@@ -337,8 +360,8 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                         child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.stars, size: 16),
-                            SizedBox(width: 4),
+                            Icon(Icons.stars, size: 14),
+                            SizedBox(width: 2),
                             Flexible(
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -346,8 +369,7 @@ class _RideRequestCardState extends ConsumerState<RideRequestCard>
                                   'Accept Ride NOW',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 15,
-                                    letterSpacing: 0.2,
+                                    fontSize: 14,
                                   ),
                                 ),
                               ),

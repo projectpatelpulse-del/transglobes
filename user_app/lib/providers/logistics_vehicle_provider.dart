@@ -39,7 +39,7 @@ class LogisticsVehicle {
 final logisticsVehiclesProvider = FutureProvider<List<LogisticsVehicle>>((ref) async {
   final authService = ref.read(authServiceProvider);
   final response = await http.get(
-    Uri.parse('${AppConfig.apiBaseUrl}/api/logistics-vehicles'),
+    Uri.parse('${AppConfig.apiBaseUrl}/logistics-vehicles'),
     headers: await authService.buildAuthHeaders(),
   );
   if (response.statusCode == 200) {

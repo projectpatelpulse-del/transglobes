@@ -178,10 +178,12 @@ class BookingController extends StateNotifier<ApiState<BookingHistoryModel>> {
   }
 
   Future<CompleteTripResponse?> completeTrip(
-      String bookingId, double distance, int duration) async {
+      String bookingId, double distance, int duration, {String bookingType = 'CAB'}) async {
     try {
-      final response = await _repository.completeTrip(CompleteTripRequest(
-          bookingId: bookingId, distance: distance, duration: duration));
+      final response = await _repository.completeTrip(
+          CompleteTripRequest(
+              bookingId: bookingId, distance: distance, duration: duration),
+          bookingType: bookingType);
       return response.data;
     } catch (e) {
       return null;

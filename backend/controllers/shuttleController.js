@@ -54,6 +54,9 @@ exports.bookShuttle = async (req, res) => {
             return res.status(400).json({ success: false, message: 'routeId, departureTime, date, and authenticated user are required.' });
         }
 
+        const User = require('../models/User');
+        const user = await User.findById(userId);
+
         const route = await ShuttleRoute.findById(routeId);
         if (!route) return res.status(404).json({ success: false, message: 'Shuttle route not found.' });
 
@@ -61,7 +64,7 @@ exports.bookShuttle = async (req, res) => {
         if (!departure) return res.status(400).json({ success: false, message: 'Departure time is not available for this route.' });
 
         const bookedSeats = await ShuttleBooking.aggregate([
-            { $match: { routeId: route._id, date, departureTime, status: 'booked' } },
+            { $match: { routeId: route._id, date, departureTime, status: { $in: ['booked', 'confirmed', 'processing', 'pending'] } } },
             { $group: { _id: null, seats: { $sum: '$seatCount' } } },
         ]);
         const availableSeats = Number(departure.totalSeats || 0) - Number(bookedSeats[0]?.seats || 0);
@@ -72,13 +75,50 @@ exports.bookShuttle = async (req, res) => {
         const price = Number(departure.price || route.basePrice || 0);
         const booking = await ShuttleBooking.create({
             userId,
+            userName: user ? user.name : 'Shuttle Passenger',
+            userPhone: user ? (user.mobileNumber || user.phone) : '',
             routeId,
             departureTime,
             date,
             seatCount,
             paymentMethod,
             totalPrice: price * Number(seatCount),
+            status: 'pending',
+            roadmapStatus: 'draft',
+            pickup: {
+                name: route.origin || 'Origin',
+                address: route.origin || 'Origin',
+                lat: route.stops?.[0]?.lat || 0,
+                lng: route.stops?.[0]?.lng || 0
+            },
+            dropoff: {
+                name: route.destination || 'Destination',
+                address: route.destination || 'Destination',
+                lat: route.stops?.[route.stops.length - 1]?.lat || 0,
+                lng: route.stops?.[route.stops.length - 1]?.lng || 0
+            },
+            vehicleType: 'Shuttle'
         });
+
+        if (req.io) {
+            const socketData = {
+                id: booking._id.toString(),
+                userId: userId,
+                routeId: routeId.toString(),
+                routeName: route.routeName || 'Shuttle Route',
+                type: 'SHUTTLE',
+                status: 'pending',
+                departureTime: departureTime,
+                date: date,
+                pickup: booking.pickup,
+                dropoff: booking.dropoff,
+                userName: booking.userName,
+                userPhone: booking.userPhone,
+                message: "New shuttle booking requested"
+            };
+            req.io.emit("supervisor_new_booking", socketData);
+            req.io.emit("admin_new_booking", socketData);
+        }
 
         return res.status(201).json({ success: true, message: 'Shuttle booked successfully.', booking });
     } catch (err) {
@@ -129,6 +169,15 @@ exports.trackShuttle = async (req, res) => {
             driverName: 'Assigned Driver',
             vehicleNumber: 'Pending Assignment',
         });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+};
+
+exports.createRoute = async (req, res) => {
+    try {
+        const route = await ShuttleRoute.create(req.body);
+        return res.status(201).json({ success: true, route });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }

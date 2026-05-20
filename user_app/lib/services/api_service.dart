@@ -22,14 +22,11 @@ class ApiService {
   Future<dynamic> get(String endpoint) async {
     final headers = await _getHeaders();
     final url = '$baseUrl$endpoint';
-    
+
     _logRequest('GET', url, headers, null);
-    
-    final response = await http.get(
-      Uri.parse(url),
-      headers: headers,
-    );
-    
+
+    final response = await http.get(Uri.parse(url), headers: headers);
+
     _logResponse('GET', url, response);
     return _handleResponse(response);
   }
@@ -49,15 +46,15 @@ class ApiService {
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
     final headers = await _getHeaders();
     final url = '$baseUrl$endpoint';
-    
+
     _logRequest('POST', url, headers, body);
-    
+
     final response = await http.post(
       Uri.parse(url),
       headers: headers,
       body: jsonEncode(body),
     );
-    
+
     _logResponse('POST', url, response);
     return _handleResponse(response);
   }
@@ -78,15 +75,15 @@ class ApiService {
   Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
     final headers = await _getHeaders();
     final url = '$baseUrl$endpoint';
-    
+
     _logRequest('PUT', url, headers, body);
-    
+
     final response = await http.put(
       Uri.parse(url),
       headers: headers,
       body: jsonEncode(body),
     );
-    
+
     _logResponse('PUT', url, response);
     return _handleResponse(response);
   }
@@ -107,19 +104,21 @@ class ApiService {
   Future<dynamic> delete(String endpoint) async {
     final headers = await _getHeaders();
     final url = '$baseUrl$endpoint';
-    
+
     _logRequest('DELETE', url, headers, null);
-    
-    final response = await http.delete(
-      Uri.parse(url),
-      headers: headers,
-    );
-    
+
+    final response = await http.delete(Uri.parse(url), headers: headers);
+
     _logResponse('DELETE', url, response);
     return _handleResponse(response);
   }
 
-  void _logRequest(String method, String url, Map<String, String> headers, dynamic body) {
+  void _logRequest(
+    String method,
+    String url,
+    Map<String, String> headers,
+    dynamic body,
+  ) {
     print('\n[API REQUEST] 🚀');
     print('--> $method $url');
     print('Headers: $headers');
@@ -139,13 +138,38 @@ class ApiService {
       if (response.body.isEmpty) return null;
       return jsonDecode(response.body);
     } else {
+      String errorMessage = 'Something went wrong';
+
+      try {
+        final decoded = jsonDecode(response.body);
+
+        if (decoded is Map<String, dynamic> && decoded.containsKey('message')) {
+          errorMessage = decoded['message'].toString();
+        }
+      } catch (_) {
+        errorMessage = response.body;
+      }
+
       throw ApiException(
         statusCode: response.statusCode,
-        message: response.body,
+        message: errorMessage,
       );
     }
   }
 }
+
+//   dynamic _handleResponse(http.Response response) {
+//     if (response.statusCode >= 200 && response.statusCode < 300) {
+//       if (response.body.isEmpty) return null;
+//       return jsonDecode(response.body);
+//     } else {
+//       throw ApiException(
+//         statusCode: response.statusCode,
+//         message: response.body,
+//       );
+//     }
+//   }
+// }
 
 class ApiException implements Exception {
   final int statusCode;
@@ -154,5 +178,5 @@ class ApiException implements Exception {
   ApiException({required this.statusCode, required this.message});
 
   @override
-  String toString() => 'ApiException: $statusCode - $message';
+  String toString() => message;
 }

@@ -58,7 +58,7 @@ class NotificationService {
 
   Future<void> _updateTokenOnBackend(String token) async {
     final profile = _ref.read(fullUserProfileProvider).value;
-    if (profile == null || profile.id == null || profile.id!.isEmpty) return;
+    if (profile == null || profile.id.isEmpty) return;
 
     try {
       final authService = _ref.read(authServiceProvider);

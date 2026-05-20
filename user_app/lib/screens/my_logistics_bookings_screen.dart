@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../services/auth_service.dart';
-import '../services/api_service.dart';
 import '../core/theme.dart';
-import '../providers/user_provider.dart';
 import '../services/rest_api_repository.dart';
 import '../models/booking_model.dart';
 

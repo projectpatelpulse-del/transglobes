@@ -20,7 +20,7 @@ class LocationService {
 
       if (permission == LocationPermission.deniedForever) return null;
       return await Geolocator.getCurrentPosition(
-        timeLimit: const Duration(seconds: 5),
+        timeLimit: const Duration(seconds: 15),
       );
     } catch (e) {
       debugPrint("Error fetching location: $e");
@@ -28,28 +28,76 @@ class LocationService {
     }
   }
 
-  static Future<String> getAddressFromLatLng(double lat, double lng) async {
-    try {
-      final apiKey = AppConfig.googleMapsApiKey;
-      final baseUrl = AppConfig.apiBaseUrl;
-      final url = kIsWeb
-          ? Uri.parse('$baseUrl/api/maps/geocode?latlng=$lat,$lng&key=$apiKey')
-          : Uri.parse('https://maps.googleapis.com/maps/api/geocode/json?latlng=$lat,$lng&key=$apiKey');
-      final headers = kIsWeb
-          ? await AuthService().buildAuthHeaders(includeContentType: false)
-          : null;
-      final response = await http.get(url, headers: headers);
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['results'] != null && data['results'].isNotEmpty) {
-          return data['results'][0]['formatted_address'] ?? 'Unknown Location';
-        }
+  static Future<String> getAddressFromLatLng(
+  double lat,
+  double lng,
+) async {
+  try {
+    debugPrint("Fetching address for: $lat,$lng");
+
+    final apiKey = AppConfig.googleMapsApiKey;
+    final baseUrl = AppConfig.apiBaseUrl;
+
+    final url = kIsWeb
+        ? Uri.parse(
+            '$baseUrl/maps/geocode?latlng=$lat,$lng&key=$apiKey')
+        : Uri.parse(
+            'https://maps.googleapis.com/maps/api/geocode/json?latlng=$lat,$lng&key=$apiKey');
+
+    final headers = kIsWeb
+        ? await AuthService().buildAuthHeaders(
+            includeContentType: false,
+          )
+        : null;
+
+    final response = await http.get(url, headers: headers);
+
+    debugPrint("STATUS CODE: ${response.statusCode}");
+    debugPrint("BODY: ${response.body}");
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+
+      if (data['status'] == 'OK' &&
+          data['results'] != null &&
+          data['results'].isNotEmpty) {
+        return data['results'][0]['formatted_address'];
       }
-    } catch (e) {
-      debugPrint('Error reverse geocoding: $e');
+
+      debugPrint("Google API Status: ${data['status']}");
     }
-    return 'Unknown Location';
+  } catch (e) {
+    debugPrint('Error reverse geocoding: $e');
   }
+
+  return 'Unknown Location';
+}
+
+
+  // static Future<String> getAddressFromLatLng(double lat, double lng) async {
+  //   try {
+  //     final apiKey = AppConfig.googleMapsApiKey;
+  //     final baseUrl = AppConfig.apiBaseUrl;
+  //     final url = kIsWeb
+  //         ? Uri.parse('$baseUrl/api/maps/geocode?latlng=$lat,$lng&key=$apiKey')
+  //         : Uri.parse('https://maps.googleapis.com/maps/api/geocode/json?latlng=$lat,$lng&key=$apiKey');
+  //     final headers = kIsWeb
+  //         ? await AuthService().buildAuthHeaders(includeContentType: false)
+  //         : null;
+  //     final response = await http.get(url, headers: headers);
+  //     if (response.statusCode == 200) {
+  //       final data = json.decode(response.body);
+  //       if (data['results'] != null && data['results'].isNotEmpty) {
+  //         return data['results'][0]['formatted_address'] ?? 'Unknown Location';
+  //       }
+  //     }
+  //   } catch (e) {
+  //     debugPrint('Error reverse geocoding: $e');
+  //   }
+  //   return 'Unknown Location';
+  // }
+
+
 
   static Future<Map<String, dynamic>> getRouteData(dynamic start, dynamic end) async {
     try {
@@ -59,7 +107,7 @@ class LocationService {
       final dest = "${end.latitude},${end.longitude}";
       
       final url = kIsWeb
-          ? Uri.parse('$baseUrl/api/maps/directions?origin=$origin&destination=$dest&key=$apiKey')
+          ? Uri.parse('$baseUrl/maps/directions?origin=$origin&destination=$dest&key=$apiKey')
           : Uri.parse('https://maps.googleapis.com/maps/api/directions/json?origin=$origin&destination=$dest&key=$apiKey');
           
       final headers = kIsWeb

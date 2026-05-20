@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../providers/app_providers.dart';
 import '../services/auth_service.dart';
+import '../providers/api_state_providers.dart';
 import 'login_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -55,7 +56,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   value: _notificationsEnabled,
                   onChanged: (val) =>
                       setState(() => _notificationsEnabled = val),
-                  activeColor: Theme.of(context).primaryColor,
+                  activeThumbColor: Theme.of(context).primaryColor,
                 ),
                 const Divider(height: 1, color: Color(0xFF3B4354)),
                 SwitchListTile(
@@ -71,7 +72,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   value: _emailNotifications,
                   onChanged: (val) => setState(() => _emailNotifications = val),
-                  activeColor: Theme.of(context).primaryColor,
+                  activeThumbColor: Theme.of(context).primaryColor,
                 ),
                 const Divider(height: 1, color: Color(0xFF3B4354)),
                 SwitchListTile(
@@ -87,7 +88,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   value: _smsNotifications,
                   onChanged: (val) => setState(() => _smsNotifications = val),
-                  activeColor: Theme.of(context).primaryColor,
+                  activeThumbColor: Theme.of(context).primaryColor,
                 ),
               ],
             ),
@@ -111,7 +112,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         : 'Forest Green & White',
                   ),
                   value: isDark,
-                  activeColor: Theme.of(context).primaryColor,
+                  activeThumbColor: Theme.of(context).primaryColor,
                   onChanged: (val) {
                     ref.read(themeModeProvider.notifier).toggleTheme();
                   },
@@ -471,7 +472,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
-              await AuthService().signOut();
+              final authService = ref.read(authServiceProvider);
+              final authCtrl = ref.read(authControllerProvider.notifier);
+              
+              await authCtrl.logout('user-device-id', authService: authService);
+              
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (context) => const LoginScreen()),

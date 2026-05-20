@@ -83,6 +83,8 @@
 //   static const String serviceBus = 'bus';
 // }
 
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class AppConfig {
@@ -94,7 +96,15 @@ class AppConfig {
   'https://api.transgloble.com/api';
 
   // Socket URL
-  static const String socketBaseUrl = 'https://api.transgloble.com';
+  static String get socketBaseUrl {
+    if (apiBaseUrl.endsWith('/api')) {
+      return apiBaseUrl.substring(0, apiBaseUrl.length - 4);
+    }
+    if (apiBaseUrl.endsWith('/api/')) {
+      return apiBaseUrl.substring(0, apiBaseUrl.length - 5);
+    }
+    return apiBaseUrl;
+  }
 
   // Google Maps API Key
   static String get googleMapsApiKey => dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';

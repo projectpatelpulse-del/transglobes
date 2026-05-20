@@ -11,6 +11,7 @@ const {
     estimateLogistics,
     cancelLogisticsBooking,
     acceptRoadmap,
+    approveRoadmap,
     getGoodsTypes,
     updateStatus,
     assignDriver,
@@ -86,7 +87,9 @@ router.get('/history', verifyToken, getLogisticsHistory); // Alias for user_app 
 router.get('/logistics/goods-types', getGoodsTypes);
 router.get('/logistics/:id/track', verifyToken, trackLogisticsBooking);
 router.post('/logistics/:id/cancel', cancelLogisticsBooking);
-router.post('/logistics/:id/accept-roadmap', acceptRoadmap);
+router.post('/logistics/:id/accept-roadmap', verifyToken, approveRoadmap);
+router.post('/logistics-bookings/:id/roadmap/approve', verifyToken, approveRoadmap);
+router.post('/logistics-booking/:id/roadmap/approve', verifyToken, approveRoadmap);
 router.get('/logistics/:id', getBookingById);
 
 // POST   /api/logistics-bookings          → create a new booking
@@ -116,6 +119,7 @@ router.patch('/logistics-booking/:id/billing', updateBilling);
 
 // 🗺️ Roadmap & Multi-segment Journey
 router.patch('/logistics-bookings/:id/roadmap', updateRoadmap);
+router.patch('/logistics-booking/:id/roadmap', updateRoadmap);
 router.post('/logistics-bookings/:id/segment/:segmentId/assign', assignSegmentDriver);
 
 module.exports = router;

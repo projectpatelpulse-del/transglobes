@@ -318,65 +318,131 @@ exports.updateProfile = async (req, res) => {
 exports.getDriverDetailsForUser = async (req, res) => {
     try {
         const { bookingId } = req.params;
+        const authUid = req.user?.uid || req.user?.id || req.user?.firebaseId;
+        const User = require('../models/User');
+        const History = require('../models/History');
+        const LogisticsBooking = require('../models/LogisticsBooking');
 
-        // Find the ride
-        const ride = await require('../models/History').findById(bookingId);
+        let user = null;
+        if (authUid) {
+            if (require('mongoose').Types.ObjectId.isValid(authUid)) {
+                user = await User.findById(authUid);
+            }
+            if (!user) {
+                user = await User.findOne({ uid: authUid });
+            }
+        }
+
+        let ride = await History.findById(bookingId);
+        let isLogistics = false;
+        if (!ride) {
+            ride = await LogisticsBooking.findById(bookingId);
+            isLogistics = !!ride;
+        }
 
         if (!ride) {
             return res.status(404).json({
                 success: false,
-                message: 'Booking not found.'
+                message: 'Booking not found.',
             });
         }
-        
-        // Verify user owns this booking
-        if (ride.userId.toString() !== userId) {
+
+        const rideUserId = ride.userId?.toString?.() || ride.userId;
+        const allowedUserIds = new Set(
+            [user?._id?.toString(), user?.uid, authUid].filter(Boolean)
+        );
+        if (user && rideUserId && !allowedUserIds.has(rideUserId)) {
             return res.status(403).json({
                 success: false,
-                message: 'Unauthorized access to this booking.'
+                message: 'Unauthorized access to this booking.',
             });
         }
 
-        // Check if driver has accepted yet
-        if (ride.status === 'pending' || ride.status === 'cancelled' || ride.status === 'rejected') {
+        const hasDriver =
+            ride.driverId ||
+            ride.driverSnapshot ||
+            ['accepted', 'confirmed', 'on_the_way', 'arrived', 'ongoing', 'in_transit', 'processing']
+                .includes(String(ride.status || '').toLowerCase());
+
+        if (!hasDriver && ['pending', 'cancelled', 'rejected'].includes(ride.status)) {
             return res.status(400).json({
                 success: false,
-                message: `No driver assigned yet. Booking status is: ${ride.status}`
+                message: `No driver assigned yet. Booking status is: ${ride.status}`,
             });
         }
 
-        // driverSnapshot is saved by assignRide() when driver accepts
-        if (!ride.driverSnapshot) {
+        let snapshot = ride.driverSnapshot;
+        if (!snapshot && ride.driverId) {
+            const Driver = require('../models/Driver');
+            const driver = await Driver.findById(ride.driverId);
+            if (driver) {
+                snapshot = {
+                    driver_id: driver._id,
+                    name: driver.name,
+                    phone: driver.mobileNumber || driver.phoneNumber,
+                    vehicle_number: driver.vehicleNumberPlate,
+                    vehicle_name: driver.vehicleModel,
+                    photo: driver.photo || '',
+                };
+            }
+        }
+
+        if (!snapshot) {
             return res.status(404).json({
                 success: false,
-                message: 'Driver details not available yet.'
+                message: 'Driver details not available yet.',
             });
         }
 
-        // Return driver details + ride status to user
+        let driverLocation = null;
+        if (ride.driverId) {
+            const Driver = require('../models/Driver');
+            const driverDoc = await Driver.findById(ride.driverId).select('location').lean();
+            const coords = driverDoc?.location?.coordinates;
+            if (Array.isArray(coords) && coords.length >= 2) {
+                driverLocation = {
+                    latitude: coords[1],
+                    longitude: coords[0],
+                };
+            }
+        }
+
+        const pickup = isLogistics
+            ? ride.pickup?.address
+            : ride.locations?.find((l) => l.type === 'pickup')?.address;
+        const drop = isLogistics
+            ? ride.dropoff?.address
+            : ride.locations?.find((l) => l.type === 'dropoff')?.address;
+
         return res.status(200).json({
             success: true,
             message: 'Driver details fetched successfully.',
             data: {
                 driver: {
-                    id:            ride.driverSnapshot.driver_id,
-                    name:          ride.driverSnapshot.name          || 'Driver',
-                    phone:         ride.driverSnapshot.phone         || null,
-                    vehicleNumber: ride.driverSnapshot.vehicle_number || 'N/A',
-                    vehicleName:   ride.driverSnapshot.vehicle_name   || 'Vehicle',
-                    photo:         ride.driverSnapshot.photo          || 'https://i.pravatar.cc/150?u=driver'
+                    driver_id: snapshot.driver_id,
+                    id: snapshot.driver_id,
+                    name: snapshot.name || 'Driver',
+                    phone: snapshot.phone || null,
+                    vehicle_number: snapshot.vehicle_number || 'N/A',
+                    vehicle_name: snapshot.vehicle_name || 'Vehicle',
+                    vehicleNumber: snapshot.vehicle_number || 'N/A',
+                    vehicleName: snapshot.vehicle_name || 'Vehicle',
+                    photo: snapshot.photo || 'https://i.pravatar.cc/150?u=driver',
+                    location: driverLocation,
+                    latitude: driverLocation?.latitude,
+                    longitude: driverLocation?.longitude,
                 },
                 booking: {
-                    id:          ride._id,
-                    status:      ride.status,
-                    otp:         ride.otp,  // user shows this OTP to driver to start ride
-                    fare:        ride.fare,
+                    id: ride._id,
+                    status: ride.status,
+                    otp: ride.otp,
+                    fare: ride.fare || ride.totalPrice,
                     paymentMode: ride.paymentMode,
-                    distance:    ride.distance,
-                    pickup:      ride.locations?.find(l => l.type === 'pickup')?.address || null,
-                    drop:        ride.locations?.find(l => l.type === 'dropoff')?.address || null
-                }
-            }
+                    distance: ride.distance || ride.distanceKm,
+                    pickup,
+                    drop,
+                },
+            },
         });
 
     } catch (error) {

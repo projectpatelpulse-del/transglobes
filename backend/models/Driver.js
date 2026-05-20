@@ -136,7 +136,18 @@ const driverSchema = new mongoose.Schema({
         model: String,
         platform: String,
         version: String
-    }
+    },
+    location: {
+        type: {
+            type: String,
+            enum: ['Point'],
+            default: 'Point',
+        },
+        coordinates: {
+            type: [Number],
+            default: undefined,
+        },
+    },
 }, { timestamps: true });
 
 // Pre-save hook to hash password

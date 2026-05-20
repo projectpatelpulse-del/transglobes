@@ -23,7 +23,7 @@ class TypeGood {
 final typeGoodsProvider = FutureProvider<List<TypeGood>>((ref) async {
   final authService = ref.read(authServiceProvider);
   final response = await http.get(
-    Uri.parse('${AppConfig.apiBaseUrl}/api/typegood'),
+    Uri.parse('${AppConfig.apiBaseUrl}/typegood'),
     headers: await authService.buildAuthHeaders(),
   );
   if (response.statusCode == 200) {

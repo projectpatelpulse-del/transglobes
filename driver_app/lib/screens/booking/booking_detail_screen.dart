@@ -375,11 +375,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Distance', style: TextStyle(color: AppTheme.darkTextSecondary)),
-              Text('5.4 km', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700)),
+              const Text('Distance', style: TextStyle(color: AppTheme.darkTextSecondary)),
+              Text('${booking.distanceKm.toStringAsFixed(1)} km', style: const TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w700)),
             ],
           ),
           const SizedBox(height: 12),
@@ -608,8 +608,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
               // Call API #12
               await ref.read(bookingControllerProvider.notifier).completeTrip(
                 booking.id, 
-                5.4, // Placeholder distance - should come from real tracking
-                20   // Placeholder duration
+                booking.distanceKm, // Use actual distance from booking
+                20,   // Placeholder duration
+                bookingType: booking.dispatchType,
               );
               ref.read(bookingProvider.notifier).completeTrip(booking.id, fare);
               Navigator.pop(context); // Close dialog

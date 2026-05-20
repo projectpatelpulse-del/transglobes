@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'; // Added Riverpod
 import 'package:flutter_map/flutter_map.dart';
@@ -8,13 +7,11 @@ import '../core/theme.dart';
 import 'ride_tracking_screen.dart';
 import '../widgets/leaflet_map.dart';
 import '../services/location_service.dart';
-import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/socket_service.dart';
 import '../providers/user_provider.dart';
 import 'searching_ride_screen.dart';
 import '../services/rest_api_repository.dart';
-import '../models/booking_model.dart';
 
 
 class RideBookingScreen extends ConsumerStatefulWidget {
@@ -322,7 +319,12 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
         finalVehicle['price'] = negotiatedFare;
       }
 
-      _completeBooking(data['rideId'], driverData: data['driver'], otp: _currentOtp, vehicleOverride: finalVehicle);
+      _completeBooking(
+        data['rideId'],
+        driverData: data['driver'] is Map ? Map<String, dynamic>.from(data['driver']) : null,
+        otp: data['otp']?.toString() ?? _currentOtp,
+        vehicleOverride: finalVehicle,
+      );
     }
   }
 

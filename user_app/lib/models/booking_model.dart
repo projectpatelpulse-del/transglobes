@@ -64,9 +64,21 @@ class BookingModel {
             : null;
       }
 
+      String resolveType() {
+        final display = json['displayType']?.toString();
+        if (display != null && display.isNotEmpty) return display.toLowerCase();
+        final cat = (json['bookingCategory'] ?? json['type'] ?? '').toString().toLowerCase();
+        if (cat == 'cab' || json['rideMode'] != null && json['locations'] is List) {
+          return 'cab';
+        }
+        if (cat.isNotEmpty) return cat;
+        if (json['items'] is List && (json['items'] as List).isNotEmpty) return 'logistics';
+        return json['rideMode'] != null ? 'cab' : 'logistics';
+      }
+
       return BookingModel(
         bookingId: json['bookingId'] ?? json['_id'] ?? '',
-        type: json['type'] ?? (json['rideMode'] != null ? 'ride' : ''),
+        type: resolveType(),
         status: json['status'] ?? '',
         fare: (json['fare'] ?? json['totalFare'] ?? json['totalPrice'])?.toDouble(),
         estimatedFare: json['estimatedFare']?.toDouble(),
@@ -121,9 +133,12 @@ class DriverData {
 
   factory DriverData.fromJson(Map<String, dynamic> json) {
     return DriverData(
-      name: json['name'] ?? '',
-      vehicle: json['vehicle'],
-      phone: json['phone'],
+      name: json['name']?.toString() ?? '',
+      vehicle: json['vehicle']?.toString() ??
+          json['vehicleName']?.toString() ??
+          json['vehicle_name']?.toString() ??
+          '',
+      phone: json['phone']?.toString() ?? json['mobileNumber']?.toString() ?? '',
     );
   }
 }

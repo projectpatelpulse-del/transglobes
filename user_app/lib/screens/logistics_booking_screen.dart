@@ -172,7 +172,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
       final apiKey = AppConfig.googleMapsApiKey;
       final apiService = ref.read(apiServiceProvider);
       final response = await apiService.get(
-        '/api/maps/autocomplete?input=${Uri.encodeComponent(query)}&key=$apiKey&components=country:in',
+        '/maps/autocomplete?input=${Uri.encodeComponent(query)}&key=$apiKey&components=country:in',
       );
 
       if (mounted) {
@@ -197,7 +197,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
       final apiKey = AppConfig.googleMapsApiKey;
       final apiService = ref.read(apiServiceProvider);
       final response = await apiService.get(
-        '/api/maps/details?place_id=${suggestion['place_id']}&key=$apiKey&fields=geometry',
+        '/maps/details?place_id=${suggestion['place_id']}&key=$apiKey&fields=geometry',
       );
       final loc = (response as Map<String, dynamic>)['result']['geometry']['location'];
       final lat = loc['lat'] as double;
@@ -538,7 +538,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
 
     if (response.success && response.data != null) {
       debugPrint('Logistics booking saved: ${response.data!.bookingId}');
-      return response.data!.bookingId!;
+      return response.data!.bookingId;
     } else {
       throw Exception(response.message ?? 'Failed to save booking');
     }
@@ -897,7 +897,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
                                     FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
                                   ],
                                   decoration: InputDecoration(
-                                    labelText: 'Length (${_selectedUnit})',
+                                    labelText: 'Length ($_selectedUnit)',
                                     prefixIcon: const Icon(Icons.straighten),
                                     border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(12)),
@@ -914,7 +914,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
                                     FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
                                   ],
                                   decoration: InputDecoration(
-                                    labelText: 'Height (${_selectedUnit})',
+                                    labelText: 'Height ($_selectedUnit)',
                                     prefixIcon: const Icon(Icons.height),
                                     border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(12)),
@@ -931,7 +931,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
                                     FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
                                   ],
                                   decoration: InputDecoration(
-                                    labelText: 'Width (${_selectedUnit})',
+                                    labelText: 'Width ($_selectedUnit)',
                                     prefixIcon: const Icon(Icons.width_normal),
                                     border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(12)),
@@ -1206,7 +1206,7 @@ class _LogisticsBookingScreenState extends ConsumerState<LogisticsBookingScreen>
                                         fontSize: 11, color: Colors.blueAccent)),
                               if (_helperCount > 0)
                                 Text(
-                                    'Helpers (${_helperCount}): +₹${_helperCost.toInt()}',
+                                    'Helpers ($_helperCount): +₹${_helperCost.toInt()}',
                                     style: const TextStyle(
                                         fontSize: 11, color: Colors.orange)),
                               if (_discountAmount > 0)

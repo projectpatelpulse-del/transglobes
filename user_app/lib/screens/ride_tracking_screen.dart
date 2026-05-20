@@ -16,7 +16,6 @@ import '../services/ride_service.dart';
 import '../services/api_service.dart';
 import '../services/rest_api_repository.dart';
 import '../models/ride_model.dart';
-import '../models/booking_model.dart';
 
 class RideTrackingScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> pickup;
@@ -57,11 +56,14 @@ class _RideTrackingScreenState extends ConsumerState<RideTrackingScreen> with Ti
   String _paymentStatus = 'unpaid';
   StreamSubscription? _fareSubscription;
   StreamSubscription? _roadmapSubscription;
+  StreamSubscription? _acceptedSubscription;
+  Timer? _driverPollTimer;
   List<LogisticsSegment> _segments = [];
 
   late Map<String, dynamic> _driver;
 
   bool _hasNavigatedToRating = false;
+  bool _driverDetailsLoaded = false;
 
   final DraggableScrollableController _sheetController =
     DraggableScrollableController();
@@ -75,53 +77,145 @@ bool _isSheetOpen = true;
     return 0.0;
   }
 
+  Map<String, dynamic> _buildDriverState({Map<String, dynamic>? source}) {
+    final d = source ?? widget.driverData ?? {};
+    final rideMode = widget.vehicle['name']?.toString();
+    final isGenericRideLabel = rideMode == null ||
+        rideMode.isEmpty ||
+        rideMode.toLowerCase() == 'economy' ||
+        rideMode.toLowerCase() == 'transglobe';
+
+    return {
+      'id': d['driver_id'] ?? d['_id'] ?? d['uid'],
+      'name': d['name']?.toString() ?? 'Driver',
+      'rating': d['rating']?.toString() ?? '4.9',
+      'vehicle': (d['vehicle_name'] ??
+              d['vehicleName'] ??
+              d['vehicle_model'] ??
+              d['vehicle'] ??
+              (isGenericRideLabel ? 'Cab' : rideMode))
+          .toString(),
+      'plate': (d['vehicle_number'] ??
+              d['vehicleNumber'] ??
+              d['vichle_number'] ??
+              d['plate'] ??
+              'N/A')
+          .toString(),
+      'phone': d['phone']?.toString() ?? '',
+      'otp': widget.otp?.toString() ?? d['otp']?.toString() ?? '----',
+      'image': (d['photo'] != null && d['photo'].toString().isNotEmpty)
+          ? d['photo'].toString()
+          : 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
+    };
+  }
+
+  void _applyDriverFromMap(Map<String, dynamic>? source, {String? otp, dynamic fare}) {
+    if (source == null) return;
+    setState(() {
+      _driver = _buildDriverState(source: source);
+      if (otp != null && otp.isNotEmpty) {
+        _driver['otp'] = otp;
+      }
+      if (fare != null) {
+        _currentFare = _parseDouble(fare);
+      }
+      _driverDetailsLoaded = _driver['name']?.toString() != 'Driver' ||
+          (_driver['phone']?.toString().isNotEmpty ?? false);
+    });
+    _applyDriverLocation(source);
+  }
+
+  void _applyDriverLocation(Map<String, dynamic> source) {
+    final lat = _parseDouble(
+      source['latitude'] ?? source['lat'] ?? source['location']?['latitude'],
+    );
+    final lng = _parseDouble(
+      source['longitude'] ?? source['lng'] ?? source['location']?['longitude'],
+    );
+    if (lat == 0 && lng == 0) return;
+    setState(() {
+      _driverPos = LatLng(lat, lng);
+      _driverHeading = _parseDouble(source['heading']);
+      final pLat = _coord(widget.pickup, true);
+      final pLng = _coord(widget.pickup, false);
+      final dLat = _coord(widget.dropoff, true);
+      final dLng = _coord(widget.dropoff, false);
+      final destination = ['accepted', 'on_the_way', 'arrived'].contains(_rawStatus)
+          ? LatLng(pLat, pLng)
+          : LatLng(dLat, dLng);
+      _driverETA = _calculateEstimatedTime(_driverPos!, destination);
+    });
+    _fitBounds(centerOnDriver: true);
+  }
+
+  double _coord(Map<String, dynamic> point, bool isLat) {
+    if (isLat) {
+      return _parseDouble(point['lat'] ?? point['latitude']);
+    }
+    return _parseDouble(point['lng'] ?? point['longitude']);
+  }
+
   @override
   void initState() {
     super.initState();
-    
-    // Initialize driver data with Fallbacks
-    _driver = {
-      'id': widget.driverData?['_id'] ?? widget.driverData?['driver_id'] ?? widget.driverData?['uid'],
-      'name': widget.driverData?['name']?.toString() ??'Driver',
-      'rating': '4.9',
-      'vehicle': (widget.driverData?['vehicle_name'] ?? widget.driverData?['vehicle_model'] ?? widget.vehicle['name'] ?? 'Car').toString(),
-      'plate': (widget.driverData?['vehicle_number'] ?? widget.driverData?['vichle_number'] ?? widget.driverData?['plate'] ?? 'N/A').toString(),
-      'phone': widget.driverData?['phone']?.toString() ?? '',
-      'otp': widget.otp ?? '----',
-      'image': widget.driverData?['photo'] != null && widget.driverData!['photo'].toString().isNotEmpty
-          ? widget.driverData!['photo'].toString()
-          : 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
-    };
 
+    _driver = _buildDriverState();
+    if (widget.driverData != null) {
+      _applyDriverFromMap(Map<String, dynamic>.from(widget.driverData!));
+    }
     _currentFare = _parseDouble(widget.vehicle['price']);
-
-    _rawStatus = widget.driverData?['status']?.toString().toLowerCase() ?? 'accepted';
+    _rawStatus = 'accepted';
     _rideStatus = _mapStatusLabel(_rawStatus);
 
     _loadRoute();
-    _fetchRideDetails();
+    _fetchDriverAndRideDetails();
     
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final authService = ref.read(authServiceProvider);
       await authService.waitForSession();
       if (!mounted) return;
 
-      final userProfile = ref.read(fullUserProfileProvider).value;
-      final userId = userProfile?.id; // This is the MongoDB _id
+      final userProfile = await ref.read(fullUserProfileProvider.future);
+      final mongoUserId = userProfile?.id;
+      final firebaseId = authService.currentUser?.uid;
       final userName = userProfile?.name;
-      
-      if (userId != null && userId.isNotEmpty) {
-        ref.read(socketServiceProvider).connect(userId, name: userName);
-      } else {
-        // Fallback to Firebase UID if MongoDB ID is not available yet
-        final firebaseId = authService.currentUser?.uid;
-        if (firebaseId != null) {
-          ref.read(socketServiceProvider).connect(firebaseId, name: userName);
-        }
+      final socketRooms = <String>{
+        if (mongoUserId != null && mongoUserId.isNotEmpty) mongoUserId,
+        if (firebaseId != null && firebaseId.isNotEmpty) firebaseId,
+      };
+      if (socketRooms.isNotEmpty) {
+        ref.read(socketServiceProvider).connect(
+          socketRooms.first,
+          name: userName,
+          additionalUserIds: socketRooms.skip(1).toList(),
+        );
       }
 
-      // Join the specific ride room
       ref.read(socketServiceProvider).joinRide(widget.rideId);
+
+      _driverPollTimer?.cancel();
+      _driverPollTimer = Timer.periodic(
+        const Duration(seconds: 4),
+        (_) => _fetchDriverAndRideDetails(),
+      );
+
+      _acceptedSubscription =
+          ref.read(socketServiceProvider).rideAcceptedStream.listen((data) {
+        if (data['rideId']?.toString() != widget.rideId.toString()) return;
+        if (!mounted) return;
+        final driver = data['driver'];
+        if (driver is Map) {
+          _applyDriverFromMap(
+            Map<String, dynamic>.from(driver),
+            otp: data['otp']?.toString(),
+            fare: data['fare'],
+          );
+        }
+        setState(() {
+          _rawStatus = (data['status'] ?? 'accepted').toString().toLowerCase();
+          _rideStatus = _mapStatusLabel(_rawStatus);
+        });
+      });
 
       Future.delayed(const Duration(milliseconds: 500), () {
         if (mounted) _fitBounds();
@@ -135,16 +229,11 @@ bool _isSheetOpen = true;
             setState(() {
               _rawStatus = newStatus.toLowerCase();
               _rideStatus = _mapStatusLabel(_rawStatus);
-              if (data['driver'] != null) {
-                final d = data['driver'];
-                _driver['id'] = d['driver_id'] ?? d['_id'] ?? d['uid'] ?? _driver['id'];
-                _driver['name'] = d['name']?.toString() ?? _driver['name'];
-                _driver['plate'] = (d['vehicle_number'] ?? d['vichle_number'] ?? d['plate'] ?? _driver['plate']).toString();
-                _driver['phone'] = d['phone']?.toString() ?? _driver['phone'];
-                _driver['vehicle'] = (d['vehicle_name'] ?? d['vehicle_model'] ?? _driver['vehicle']).toString();
-                if (d['photo'] != null && d['photo'].toString().isNotEmpty) {
-                   _driver['image'] = d['photo'].toString();
-                }
+              if (data['driver'] != null && data['driver'] is Map) {
+                _applyDriverFromMap(Map<String, dynamic>.from(data['driver']));
+              }
+              if (data['otp'] != null) {
+                _driver['otp'] = data['otp'].toString();
               }
               if (data['paymentStatus'] != null) {
                 _paymentStatus = data['paymentStatus'].toString();
@@ -170,29 +259,12 @@ bool _isSheetOpen = true;
         }
       });
 
-      // Listen for driver location updates
-      _locationSubscription = ref.read(socketServiceProvider).driverLocationStream.listen((data) {
-        if (data['rideId'].toString() == widget.rideId.toString()) {
-          setState(() {
-            _driverPos = LatLng(
-              _parseDouble(data['latitude']),
-              _parseDouble(data['longitude']),
-            );
-            _driverHeading = _parseDouble(data['heading']);
-            
-            // Calculate dynamic ETA
-            final pLat = _parseDouble(widget.pickup['lat']);
-            final pLng = _parseDouble(widget.pickup['lng']);
-            final dLat = _parseDouble(widget.dropoff['lat']);
-            final dLng = _parseDouble(widget.dropoff['lng']);
-
-            final destination = ['accepted', 'on_the_way', 'arrived'].contains(_rawStatus) 
-                ? LatLng(pLat, pLng) 
-                : LatLng(dLat, dLng);
-            
-            _driverETA = _calculateEstimatedTime(_driverPos!, destination);
-          });
-        }
+      _locationSubscription =
+          ref.read(socketServiceProvider).driverLocationStream.listen((data) {
+        final receivedId = data['rideId']?.toString().toLowerCase();
+        if (receivedId != widget.rideId.toString().toLowerCase()) return;
+        if (!mounted) return;
+        _applyDriverLocation(Map<String, dynamic>.from(data));
       });
       // Listen for fare increase
       _fareSubscription = ref.read(socketServiceProvider).fareIncreasedStream.listen((data) {
@@ -226,17 +298,48 @@ bool _isSheetOpen = true;
     });
   }
 
-  Future<void> _fetchRideDetails() async {
+  Future<void> _fetchDriverAndRideDetails() async {
+    if (!mounted) return;
     try {
       final repo = ref.read(restApiRepositoryProvider);
-      final response = await repo.getBookingDetails(widget.rideId);
-      if (response.success && response.data != null && mounted) {
-        setState(() {
-          _segments = response.data!.segments;
-        });
+
+      final driverRes = await repo.getDriverDetailsForBooking(widget.rideId);
+      if (driverRes.success && driverRes.data != null && mounted) {
+        final driver = driverRes.data!['driver'];
+        final booking = driverRes.data!['booking'];
+        if (driver is Map) {
+          _applyDriverFromMap(
+            Map<String, dynamic>.from(driver),
+            otp: booking is Map ? booking['otp']?.toString() : null,
+            fare: booking is Map ? booking['fare'] : null,
+          );
+        }
+        if (booking is Map && booking['status'] != null) {
+          setState(() {
+            _rawStatus = booking['status'].toString().toLowerCase();
+            _rideStatus = _mapStatusLabel(_rawStatus);
+          });
+        }
+      } else if (!_driverDetailsLoaded && widget.driverData != null) {
+        _applyDriverFromMap(Map<String, dynamic>.from(widget.driverData!));
+      }
+
+      final rideRes = await repo.getBookingDetails(widget.rideId);
+      if (rideRes.success && rideRes.data != null && mounted) {
+        final ride = rideRes.data!;
+        final rawDriver = ride.rawJson['driver'];
+        if (ride.driver != null) {
+          _applyDriverFromMap({
+            'name': ride.driver!.name,
+            'phone': ride.driver!.phone,
+            'vehicle_name': ride.driver!.vehicle,
+            if (rawDriver is Map) ...Map<String, dynamic>.from(rawDriver),
+          });
+        }
+        setState(() => _segments = ride.segments);
       }
     } catch (e) {
-      debugPrint("Error fetching ride details: $e");
+      debugPrint('Error fetching ride/driver details: $e');
     }
   }
 
@@ -246,19 +349,15 @@ bool _isSheetOpen = true;
     _locationSubscription?.cancel();
     _fareSubscription?.cancel();
     _roadmapSubscription?.cancel();
+    _acceptedSubscription?.cancel();
+    _driverPollTimer?.cancel();
     _mapController.dispose();
     super.dispose();
   }
 
   Future<void> _loadRoute() async {
-    final pickupPos = LatLng(
-      _parseDouble(widget.pickup['lat']),
-      _parseDouble(widget.pickup['lng']),
-    );
-    final dropoffPos = LatLng(
-      _parseDouble(widget.dropoff['lat']),
-      _parseDouble(widget.dropoff['lng']),
-    );
+    final pickupPos = LatLng(_coord(widget.pickup, true), _coord(widget.pickup, false));
+    final dropoffPos = LatLng(_coord(widget.dropoff, true), _coord(widget.dropoff, false));
 
     try {
       final routeData = await LocationService.getRouteData(pickupPos, dropoffPos);
@@ -287,8 +386,8 @@ bool _isSheetOpen = true;
     // Fallback bounds if route is empty
     if (boundsPoints.isEmpty || boundsPoints.length < 2) {
       boundsPoints = [
-        LatLng(_parseDouble(widget.pickup['lat']), _parseDouble(widget.pickup['lng'])),
-        LatLng(_parseDouble(widget.dropoff['lat']), _parseDouble(widget.dropoff['lng'])),
+        LatLng(_coord(widget.pickup, true), _coord(widget.pickup, false)),
+        LatLng(_coord(widget.dropoff, true), _coord(widget.dropoff, false)),
       ];
     }
     
@@ -521,14 +620,8 @@ bool _isSheetOpen = true;
 
   @override
   Widget build(BuildContext context) {
-    final pickupPos = LatLng(
-      _parseDouble(widget.pickup['lat']),
-      _parseDouble(widget.pickup['lng']),
-    );
-    final dropoffPos = LatLng(
-      _parseDouble(widget.dropoff['lat']),
-      _parseDouble(widget.dropoff['lng']),
-    );
+    final pickupPos = LatLng(_coord(widget.pickup, true), _coord(widget.pickup, false));
+    final dropoffPos = LatLng(_coord(widget.dropoff, true), _coord(widget.dropoff, false));
 
     return Scaffold(
       backgroundColor: context.theme.scaffoldBackgroundColor,
@@ -632,7 +725,7 @@ bool _isSheetOpen = true;
 // Bottom Sheet (Draggable & Controllable)
 DraggableScrollableSheet(
   controller: _sheetController,
-  initialChildSize: 0.12,
+  initialChildSize: _driverDetailsLoaded ? 0.42 : 0.12,
   minChildSize: 0.12,
   maxChildSize: 0.55,
   snap: true,
@@ -1165,7 +1258,7 @@ DraggableScrollableSheet(
                 _buildLocationDetail(
                   type: "PICKUP",
                   address:
-                      widget.pickup['address'] ?? "245 E 23rd St, New York, NY",
+                      widget.pickup['name'] ?? widget.pickup['address'] ?? "Pickup Location",
                   color: context.theme.primaryColor,
                   isFirst: true,
                 ),
@@ -1173,7 +1266,7 @@ DraggableScrollableSheet(
                 _buildLocationDetail(
                   type: "DROPOFF",
                   address:
-                      widget.dropoff['address'] ?? "Grand Central Terminal, NY",
+                      widget.dropoff['name'] ?? widget.dropoff['address'] ?? "Drop-off Location",
                   color: Colors.red,
                   isFirst: false,
                 ),

@@ -141,6 +141,10 @@ class LogisticsBooking {
   final String? estimatedTime;
   final String? estimatedDate;
   final List<LogisticsSegment> segments;
+  final String? assignedDriverName;
+  final String? assignedDriverPhone;
+  final String? assignedDriverVehicle;
+  final String? roadmapStatus;
 
   LogisticsBooking({
     required this.id,
@@ -168,6 +172,10 @@ class LogisticsBooking {
     this.estimatedTime,
     this.estimatedDate,
     this.segments = const [],
+    this.assignedDriverName,
+    this.assignedDriverPhone,
+    this.assignedDriverVehicle,
+    this.roadmapStatus,
   });
 
   factory LogisticsBooking.fromJson(Map<String, dynamic> json) {
@@ -184,8 +192,16 @@ class LogisticsBooking {
       return null;
     }
 
+    Map<String, dynamic>? assignedDriver;
+    if (json['assignedDriver'] is Map) {
+      assignedDriver = Map<String, dynamic>.from(json['assignedDriver']);
+    }
+    final snapshot = json['driverSnapshot'] is Map
+        ? Map<String, dynamic>.from(json['driverSnapshot'])
+        : null;
+
     return LogisticsBooking(
-      id: json['_id'] ?? '',
+      id: json['_id'] ?? json['id']?.toString() ?? '',
       userId: json['userId'] ?? '',
       userName: json['userName'] ?? json['userId'] ?? 'Unknown User',
       userPhone: json['userPhone'] ?? json['mobileNumber'] ?? '',
@@ -226,6 +242,15 @@ class LogisticsBooking {
               ?.map((s) => LogisticsSegment.fromJson(s))
               .toList() ??
           [],
+      assignedDriverName: assignedDriver?['name']?.toString() ??
+          snapshot?['name']?.toString(),
+      assignedDriverPhone: assignedDriver?['mobileNumber']?.toString() ??
+          assignedDriver?['phone']?.toString() ??
+          snapshot?['phone']?.toString(),
+      assignedDriverVehicle: assignedDriver?['vehicleNumberPlate']?.toString() ??
+          assignedDriver?['vehicleModel']?.toString() ??
+          snapshot?['vehicle_name']?.toString(),
+      roadmapStatus: json['roadmapStatus']?.toString(),
     );
   }
 }

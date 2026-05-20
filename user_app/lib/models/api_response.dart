@@ -15,10 +15,13 @@ class ApiResponse<T> {
     Map<String, dynamic> json,
     T Function(dynamic json) fromJsonT,
   ) {
+    final bool success = json.containsKey('success') ? (json['success'] ?? false) : true;
+    final dynamic rawData = json.containsKey('data') ? json['data'] : json;
+
     return ApiResponse<T>(
-      success: json['success'] ?? false,
+      success: success,
       message: json['message'],
-      data: json['data'] != null ? fromJsonT(json['data']) : null,
+      data: rawData != null ? fromJsonT(rawData) : null,
       pagination: json['pagination'] != null
           ? Pagination.fromJson(json['pagination'])
           : null,

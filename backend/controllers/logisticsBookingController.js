@@ -1,5 +1,16 @@
 const LogisticsBooking = require('../models/LogisticsBooking');
+const ShuttleBooking = require('../models/ShuttleBooking');
 const { validateTransition, calculateCancellationCharge } = require('../utils/bookingLifecycle');
+const {
+    broadcastNewRideToOnlineDrivers,
+    notifyAdminAndSupervisor,
+    canDispatchToDrivers,
+} = require('../utils/driverDispatch');
+const {
+    emitToRideParticipants,
+    buildDriverSnapshot,
+    formatDriverForClient,
+} = require('../utils/userSocketRooms');
 
 const normalizeLocation = (location, fallbackName, fallbackAddress) => {
     if (!location && !fallbackName && !fallbackAddress) {
@@ -94,12 +105,15 @@ const GOODS_TYPES = [
 exports.createBooking = async (req, res) => {
     try {
         const {
-            userId,
+            userId: bodyUserId,
             userName,
             userPhone,
             pickup,
             dropoff,
+            pickupLocation,
+            dropLocation,
             distanceKm,
+            distance,
             vehicleType,
             vehiclePrice,
             items,
@@ -111,22 +125,56 @@ exports.createBooking = async (req, res) => {
             appliedCoupon,
             pickupAddress,
             receivedAddress,
+            deliveryAddressDetails,
             segments,
             pickupName,
             dropName,
             modeOfTravel,
             price,
             weight,
+            fare,
+            bookingCategory: bodyCategory,
+            type: bodyType,
         } = req.body;
 
-        const normalizedPickup = normalizeLocation(pickup, pickupName, pickupName);
-        const normalizedDropoff = normalizeLocation(dropoff, dropName, dropName);
-        const normalizedVehicleType = vehicleType ?? modeOfTravel;
-        const normalizedItems = normalizeItems(items, weight);
-        const normalizedVehiclePrice = Number(vehiclePrice ?? price ?? totalPrice ?? 0);
-        const normalizedTotalPrice = Number(totalPrice ?? price ?? vehiclePrice ?? 0);
-        const normalizedPickupAddress = normalizeAddressDetails(pickupAddress, normalizedPickup, 'pickup');
-        const normalizedReceivedAddress = normalizeAddressDetails(receivedAddress, normalizedDropoff, 'received');
+        const bookingCategoryRaw = (bodyCategory || bodyType || 'logistics').toString().toLowerCase();
+        const bookingCategory = bookingCategoryRaw === 'shuttle' ? 'shuttle' : 'logistics';
+        const isShuttleBooking = bookingCategory === 'shuttle';
+
+        const userId = bodyUserId || req.user?.uid || req.user?.id || req.user?.firebaseId;
+        const pickupInput = pickup || pickupLocation;
+        const dropoffInput = dropoff || dropLocation;
+        const pickupTitle = pickupName || pickupInput?.title || pickupInput?.name;
+        const dropTitle = dropName || dropoffInput?.title || dropoffInput?.name;
+
+        const normalizedPickup = normalizeLocation(pickupInput, pickupTitle, pickupTitle);
+        const normalizedDropoff = normalizeLocation(dropoffInput, dropTitle, dropTitle);
+        const normalizedVehicleType = vehicleType ?? modeOfTravel ?? (isShuttleBooking ? 'Shuttle' : 'General');
+        let normalizedItems = normalizeItems(items, weight);
+        const normalizedVehiclePrice = Number(vehiclePrice ?? price ?? fare ?? totalPrice ?? 0);
+        const normalizedTotalPrice = Number(totalPrice ?? price ?? fare ?? vehiclePrice ?? 0);
+        const normalizedDistanceKm = Number(distanceKm ?? distance ?? 0);
+        const normalizedPickupAddress = normalizeAddressDetails(
+            pickupAddress || pickupInput,
+            normalizedPickup,
+            'pickup'
+        );
+        const normalizedReceivedAddress = normalizeAddressDetails(
+            receivedAddress || deliveryAddressDetails || dropoffInput,
+            normalizedDropoff,
+            'received'
+        );
+
+        if (isShuttleBooking && normalizedItems.length === 0) {
+            normalizedItems = [{
+                itemName: 'Shuttle booking',
+                type: 'Passenger',
+                length: 1,
+                width: 1,
+                height: 1,
+                unit: 'cm',
+            }];
+        }
 
         // Basic validation
         if (!userId || !normalizedPickup || !normalizedDropoff || !normalizedVehicleType) {
@@ -157,7 +205,7 @@ exports.createBooking = async (req, res) => {
             });
         }
 
-        const itemsValidationError = validateItems(normalizedItems);
+        const itemsValidationError = isShuttleBooking ? null : validateItems(normalizedItems);
         if (itemsValidationError) {
             console.warn('[LOGISTICS] Booking validation failed: invalid items', {
                 userId,
@@ -173,11 +221,12 @@ exports.createBooking = async (req, res) => {
 
         const booking = new LogisticsBooking({
             userId,
-            userName:       userName       ?? "Guest User",
-            userPhone:      userPhone      ?? "",
+            userName:       userName       ?? req.user?.name ?? "Guest User",
+            userPhone:      userPhone      ?? req.user?.phone_number ?? "",
+            bookingCategory,
             pickup:         normalizedPickup,
             dropoff:        normalizedDropoff,
-            distanceKm:     distanceKm     ?? 0,
+            distanceKm:     normalizedDistanceKm,
             vehicleType:    normalizedVehicleType,
             vehiclePrice:   normalizedVehiclePrice,
             items:          normalizedItems,
@@ -191,9 +240,33 @@ exports.createBooking = async (req, res) => {
             receivedAddress: normalizedReceivedAddress,
             segments:       segments       ?? [],
             status: 'pending',
+            roadmapStatus: 'draft',
         });
 
         await booking.save();
+
+        if (req.io) {
+            const socketData = {
+                id: booking._id.toString(),
+                userName: booking.userName || 'Customer',
+                phone: booking.userPhone || '',
+                type: isShuttleBooking ? 'SHUTTLE' : 'LOGISTICS',
+                bookingCategory,
+                status: 'pending',
+                roadmapStatus: 'draft',
+                pickup: booking.pickup?.address || 'Pickup',
+                drop: booking.dropoff?.address || 'Dropoff',
+                pick: booking.pickup?.address || 'Pickup',
+                dropoff: booking.dropoff?.address || 'Dropoff',
+                fare: booking.totalPrice,
+                distance: `${booking.distanceKm || 0} km`,
+                message: isShuttleBooking
+                    ? 'New shuttle booking — awaiting roadmap approval'
+                    : 'New logistics booking — awaiting roadmap approval',
+            };
+            // Logistics & shuttle: admin/supervisor only until roadmap is approved
+            notifyAdminAndSupervisor(req.io, socketData);
+        }
 
         return res.status(201).json({
             success: true,
@@ -257,10 +330,23 @@ exports.getAllBookings = async (req, res) => {
                 }
             },
             {
+                $lookup: {
+                    from: 'drivers',
+                    localField: 'driverId',
+                    foreignField: '_id',
+                    as: 'driverInfo',
+                },
+            },
+            {
+                $addFields: {
+                    assignedDriver: { $arrayElemAt: ['$driverInfo', 0] },
+                },
+            },
+            {
                 $sort: { createdAt: -1 }
             },
             {
-                $project: { userInfo: 0 } // remove temporary join data
+                $project: { userInfo: 0, driverInfo: 0 }
             }
         ]);
 
@@ -276,11 +362,21 @@ exports.getAllBookings = async (req, res) => {
 // Get a single booking by ID
 exports.getBookingById = async (req, res) => {
     try {
-        const booking = await LogisticsBooking.findById(req.params.id);
+        let booking = await LogisticsBooking.findById(req.params.id)
+            .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate photo email');
+        let isShuttle = false;
+        if (!booking) {
+            booking = await ShuttleBooking.findById(req.params.id)
+                .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate photo email');
+            isShuttle = !!booking;
+        }
         if (!booking) {
             return res.status(404).json({ success: false, message: 'Booking not found.' });
         }
-        return res.status(200).json({ success: true, data: booking });
+        const payload = booking.toObject();
+        payload.assignedDriver = booking.driverId || booking.driverSnapshot || null;
+        payload.type = isShuttle ? 'SHUTTLE' : (booking.bookingCategory || 'LOGISTICS').toUpperCase();
+        return res.status(200).json({ success: true, data: payload });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
@@ -399,40 +495,47 @@ exports.assignDriver = async (req, res) => {
 
         console.log(`[LOGISTICS-DISPATCH] DB Updated. Status: ${booking.status}, Member: ${booking.driverId || 'ALL'}`);
 
-        // Notify drivers via Socket.io
         if (req.io) {
+            const isShuttle = booking.bookingCategory === 'shuttle';
             const socketData = {
                 id: booking._id.toString(),
                 userName: booking.userName || 'Customer',
                 phone: booking.userPhone || '',
                 pick: booking.pickup?.address || 'Pickup Location',
                 drop: booking.dropoff?.address || 'Dropoff Location',
-                pickupLat: booking.pickup?.latitude,
-                pickupLng: booking.pickup?.longitude,
-                dropLat: booking.dropoff?.latitude,
-                dropLng: booking.dropoff?.longitude,
+                pickupLat: booking.pickup?.lat ?? booking.pickup?.latitude,
+                pickupLng: booking.pickup?.lng ?? booking.pickup?.longitude,
+                dropLat: booking.dropoff?.lat ?? booking.dropoff?.latitude,
+                dropLng: booking.dropoff?.lng ?? booking.dropoff?.longitude,
                 distance: `${booking.distanceKm} km`,
                 fare: booking.totalPrice || booking.vehiclePrice || 0,
                 rideMode: booking.vehicleType || 'flatbed',
                 status: booking.status,
                 userId: booking.userId?.toString(),
-                type: 'LOGISTICS',
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS',
+                bookingCategory: booking.bookingCategory || 'logistics',
                 railwayStation: booking.railwayStation,
                 transportName: booking.transportName,
                 transportNumber: booking.transportNumber,
                 estimatedTime: booking.estimatedTime,
-                estimatedDate: booking.estimatedDate
+                estimatedDate: booking.estimatedDate,
             };
 
-            if (driverId === 'all') {
-                console.log(`[LOGISTICS-DISPATCH] Broadcasting to ALL drivers.`);
-                req.io.emit("new_ride", socketData);
+            if (!canDispatchToDrivers(booking)) {
+                console.log('[LOGISTICS-DISPATCH] Skipping drivers — roadmap not approved yet.');
+                notifyAdminAndSupervisor(req.io, {
+                    ...socketData,
+                    message: 'Driver assignment saved. Approve roadmap to notify drivers.',
+                });
+            } else if (driverId === 'all') {
+                console.log('[LOGISTICS-DISPATCH] Broadcasting to all online drivers (roadmap approved).');
+                await broadcastNewRideToOnlineDrivers(req.io, socketData);
             } else {
                 console.log(`[LOGISTICS-DISPATCH] Sending to specific driver ${driverId}.`);
-                req.io.to(driverId.toString()).emit("new_ride", socketData);
-                req.io.to(driverId.toString()).emit("ride_assigned", { 
+                req.io.to(driverId.toString()).emit('new_ride', socketData);
+                req.io.to(driverId.toString()).emit('ride_assigned', {
                     bookingId: booking._id.toString(),
-                    message: "You have been assigned a new logistics shipment."
+                    message: 'You have been assigned a new shipment.',
                 });
             }
         }
@@ -444,6 +547,76 @@ exports.assignDriver = async (req, res) => {
         });
     } catch (error) {
         console.error('Error assigning driver:', error);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// ─── POST /api/logistics-bookings/:id/roadmap/approve ───
+// Approve roadmap and broadcast to all online drivers (shuttle + logistics)
+exports.approveRoadmap = async (req, res) => {
+    try {
+        const bookingId = req.params.id;
+        let booking = await LogisticsBooking.findByIdAndUpdate(
+            bookingId,
+            { roadmapStatus: 'approved', status: 'pending_for_driver' },
+            { new: true }
+        );
+        let isShuttle = false;
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(
+                bookingId,
+                { roadmapStatus: 'approved', status: 'pending_for_driver' },
+                { new: true }
+            );
+            isShuttle = true;
+        }
+        if (!booking) {
+            return res.status(404).json({ success: false, message: 'Booking not found.' });
+        }
+
+        if (req.io) {
+            const socketData = {
+                id: booking._id.toString(),
+                userName: booking.userName || 'Customer',
+                phone: booking.userPhone || '',
+                pick: booking.pickup?.address || booking.pickup?.name || 'Pickup Location',
+                drop: booking.dropoff?.address || booking.dropoff?.name || 'Dropoff Location',
+                pickupLat: booking.pickup?.lat ?? booking.pickup?.latitude,
+                pickupLng: booking.pickup?.lng ?? booking.pickup?.longitude,
+                dropLat: booking.dropoff?.lat ?? booking.dropoff?.latitude,
+                dropLng: booking.dropoff?.lng ?? booking.dropoff?.longitude,
+                distance: `${booking.distanceKm || 0} km`,
+                fare: booking.totalPrice || booking.vehiclePrice || 0,
+                rideMode: booking.vehicleType || (isShuttle ? 'Shuttle' : 'flatbed'),
+                status: 'pending_for_driver',
+                roadmapStatus: 'approved',
+                userId: booking.userId?.toString(),
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS',
+                bookingCategory: isShuttle ? 'shuttle' : (booking.bookingCategory || 'logistics'),
+                railwayStation: booking.railwayStation,
+                transportName: booking.transportName,
+                transportNumber: booking.transportNumber,
+                estimatedTime: booking.estimatedTime,
+                estimatedDate: booking.estimatedDate,
+                message: isShuttle
+                    ? 'Shuttle roadmap approved — available for drivers'
+                    : 'Logistics roadmap approved — available for drivers',
+            };
+
+            await broadcastNewRideToOnlineDrivers(req.io, socketData, {
+                pushTitle: isShuttle ? 'New shuttle job' : 'New logistics job',
+                pushBody: `${socketData.pick} → ${socketData.drop}`,
+            });
+            notifyAdminAndSupervisor(req.io, socketData);
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Roadmap approved and booking sent to drivers.',
+            data: booking,
+        });
+    } catch (error) {
+        console.error('Error approving roadmap:', error);
         return res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -552,26 +725,95 @@ exports.assignSegmentDriver = async (req, res) => {
 // ─── GET /api/driver/pending-bookings ──────────────────
 exports.getDriverPendingBookings = async (req, res) => {
     try {
-        let query = { status: 'pending_for_driver' };
+        const dispatchableStatus = {
+            $or: [
+                { status: 'pending_for_driver' },
+                { roadmapStatus: 'approved', status: { $nin: ['cancelled', 'delivered', 'completed', 'confirmed'] } },
+            ],
+        };
 
         // If authenticated, exclude bookings this driver already rejected
+        let mongoDriverId = null;
         if (req.user) {
             const driverId = req.user.uid || req.user.id;
             const mongoose = require('mongoose');
             const Driver = require('../models/Driver');
 
-            let mongoDriverId = driverId;
+            mongoDriverId = driverId;
             if (driverId && !mongoose.Types.ObjectId.isValid(driverId)) {
                 const d = await Driver.findOne({ $or: [{ uid: driverId }, { firebaseId: driverId }] });
                 if (d) mongoDriverId = d._id;
             }
-
-            if (mongoDriverId) {
-                query.rejectedBy = { $ne: mongoDriverId };
-            }
         }
 
-        const bookings = await LogisticsBooking.find(query).sort({ createdAt: -1 });
+        let logisticsQuery = { ...dispatchableStatus };
+        let shuttleQuery = { ...dispatchableStatus };
+
+        if (mongoDriverId) {
+            logisticsQuery.rejectedBy = { $ne: mongoDriverId };
+            shuttleQuery.rejectedBy = { $ne: mongoDriverId };
+        }
+
+        const History = require('../models/History');
+        let cabQuery = { status: 'pending' };
+        if (mongoDriverId) {
+            cabQuery.rejectedBy = { $ne: mongoDriverId };
+        }
+
+        const [logistics, shuttles, cabRides] = await Promise.all([
+            LogisticsBooking.find(logisticsQuery).sort({ createdAt: -1 }),
+            ShuttleBooking.find(shuttleQuery).populate('routeId').sort({ createdAt: -1 }),
+            History.find(cabQuery).populate('userId', 'name mobileNumber').sort({ createdAt: -1 }),
+        ]);
+
+        const formattedShuttles = shuttles.map(b => ({
+            ...b.toObject(),
+            bookingId: b._id,
+            id: b._id.toString(),
+            type: 'SHUTTLE',
+            bookingCategory: 'shuttle',
+            pickup: b.pickup || { address: b.pickupLocation || '' },
+            dropoff: b.dropoff || { address: b.dropoffLocation || '' },
+            status: b.status,
+            roadmapStatus: b.roadmapStatus,
+        }));
+
+        const formattedCabs = cabRides.map((ride) => ({
+            id: ride._id,
+            userName: ride.userId?.name || 'Customer',
+            phone: ride.mobileNumber,
+            pick: ride.locations?.[0]?.address || '',
+            drop: ride.locations?.[1]?.address || '',
+            pickupLat: ride.locations?.[0]?.latitude,
+            pickupLng: ride.locations?.[0]?.longitude,
+            dropLat: ride.locations?.[1]?.latitude,
+            dropLng: ride.locations?.[1]?.longitude,
+            distance: ride.distance,
+            fare: ride.fare,
+            rideMode: ride.rideMode,
+            vehicleType: ride.vehicleType || ride.rideMode,
+            status: 'pending',
+            type: 'CAB',
+            bookingCategory: 'cab',
+            userId: ride.userId?._id || ride.userId,
+            createdAt: ride.createdAt,
+        }));
+
+        const bookings = [
+            ...formattedCabs,
+            ...logistics.map(b => ({
+                ...b.toObject(),
+                id: b._id.toString(),
+                type: (b.bookingCategory === 'shuttle' ? 'SHUTTLE' : 'LOGISTICS'),
+                bookingCategory: b.bookingCategory || 'logistics',
+                status: b.status,
+                roadmapStatus: b.roadmapStatus,
+            })),
+            ...formattedShuttles
+        ];
+
+        bookings.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
         console.log(`[PENDING-BOOKINGS] Found ${bookings.length} bookings (auth: ${req.user ? 'yes' : 'no'})`);
         return res.status(200).json({ success: true, bookings });
     } catch (error) {
@@ -599,41 +841,76 @@ exports.acceptBooking = async (req, res) => {
         }
 
         const otp = Math.floor(1000 + Math.random() * 9000).toString();
+        const driverSnapshot = buildDriverSnapshot(driver);
 
-        const booking = await LogisticsBooking.findByIdAndUpdate(
+        let booking = await LogisticsBooking.findByIdAndUpdate(
             id,
-            { 
-                status: 'confirmed', 
+            {
+                status: 'confirmed',
                 driverId: mongoDriverId,
-                otp: otp
+                otp,
+                driverSnapshot,
             },
             { new: true }
         );
+        let isShuttle = false;
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(
+                id,
+                {
+                    status: 'confirmed',
+                    driverId: mongoDriverId,
+                    otp,
+                    driverSnapshot,
+                },
+                { new: true }
+            );
+            isShuttle = true;
+        }
 
         if (!booking) {
             return res.status(404).json({ success: false, message: 'Booking not found.' });
         }
 
-        // Emit socket events
+        const driverPayload = formatDriverForClient(driverSnapshot || booking.driverSnapshot);
+
         if (req.io) {
-            // Signal to user
-            req.io.to(booking.userId.toString()).emit("ride_accepted", {
+            const acceptedPayload = {
                 rideId: booking._id.toString(),
                 status: 'confirmed',
                 otp: booking.otp,
-                type: 'LOGISTICS',
-                driver: driver ? {
-                    name: driver.name,
-                    phone: driver.mobileNumber,
-                    vehicle_number: driver.vehicleNumberPlate,
-                    vehicle_name: driver.vehicleModel
-                } : null
+                fare: booking.totalPrice || booking.vehiclePrice,
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS',
+                driver: driverPayload,
+            };
+            await emitToRideParticipants(req.io, booking, 'ride_accepted', acceptedPayload);
+            await emitToRideParticipants(req.io, booking, 'ride_status_update', acceptedPayload);
+            req.io.emit('ride_assigned', { rideId: booking._id.toString() });
+            req.io.emit('admin_booking_updated', {
+                bookingId: booking._id.toString(),
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS',
+                status: booking.status,
+                driver: driverPayload,
+                assignedDriver: driverPayload,
             });
-            // Signal to other drivers to remove it
-            req.io.emit("ride_assigned", { rideId: booking._id.toString() });
+            req.io.emit('supervisor_booking_updated', {
+                bookingId: booking._id.toString(),
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS',
+                status: booking.status,
+                driver: driverPayload,
+                assignedDriver: driverPayload,
+            });
         }
 
-        return res.status(200).json({ success: true, message: 'Booking accepted.', data: booking });
+        return res.status(200).json({
+            success: true,
+            message: 'Booking accepted.',
+            data: {
+                ...booking.toObject(),
+                driver: driverPayload,
+                assignedDriver: driverPayload,
+            },
+        });
     } catch (error) {
         console.error('Error accepting booking:', error);
         return res.status(500).json({ success: false, message: error.message });
@@ -654,11 +931,18 @@ exports.rejectBooking = async (req, res) => {
             if (d) mongoDriverId = d._id;
         }
 
-        const booking = await LogisticsBooking.findByIdAndUpdate(
+        let booking = await LogisticsBooking.findByIdAndUpdate(
             id,
             { $addToSet: { rejectedBy: mongoDriverId } },
             { new: true }
         );
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(
+                id,
+                { $addToSet: { rejectedBy: mongoDriverId } },
+                { new: true }
+            );
+        }
 
         if (!booking) {
             return res.status(404).json({ success: false, message: 'Booking not found.' });
@@ -907,24 +1191,10 @@ exports.cancelLogisticsBooking = async (req, res) => {
 };
 
 exports.acceptRoadmap = async (req, res) => {
-    try {
-        const booking = await LogisticsBooking.findByIdAndUpdate(
-            req.params.id,
-            { status: 'confirmed' },
-            { new: true },
-        );
-        if (!booking) {
-            return res.status(404).json({ success: false, message: 'Booking not found.' });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: 'Roadmap accepted successfully.',
-            data: booking,
-        });
-    } catch (error) {
-        return res.status(500).json({ success: false, message: error.message });
+    if (!req.params.id && req.params.bookingId) {
+        req.params.id = req.params.bookingId;
     }
+    return exports.approveRoadmap(req, res);
 };
 
 exports.getGoodsTypes = async (_req, res) => {

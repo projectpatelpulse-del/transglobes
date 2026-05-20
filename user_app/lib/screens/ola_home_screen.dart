@@ -212,7 +212,7 @@ class _OlaHomeScreenState extends ConsumerState<OlaHomeScreen> with SingleTicker
         children: [
           const SizedBox(
             width: 40,
-            child: Text("WHEN", style: const TextStyle(color: Colors.black54, fontSize: 10, fontWeight: FontWeight.bold)),
+            child: Text("WHEN", style: TextStyle(color: Colors.black54, fontSize: 10, fontWeight: FontWeight.bold)),
           ),
           const Text("Now", style: TextStyle(fontSize: 14, color: Colors.black)),
           const Spacer(),

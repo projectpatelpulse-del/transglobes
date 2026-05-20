@@ -78,53 +78,80 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       });
       return;
     }
-    final authCtrl = ref.read(authControllerProvider.notifier);
-    final dbService = ref.read(databaseServiceProvider);
+    
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    try {
+      final authCtrl = ref.read(authControllerProvider.notifier);
+      final dbService = ref.read(databaseServiceProvider);
 
-    if (!_isLogin) {
-      final exists = await dbService.checkEmailAvailability(email);
-      if (exists) {
-        setState(() {
-          _isLogin = true;
-          _showEmailForm = true;
-          _errorMessage = "Email registered previously. Please enter your password to login.";
-        });
-        return;
-      }
-    }
+      final email = _emailController.text.trim();
+      final password = _passwordController.text.trim();
 
-    bool success = false;
-    if (_isLogin) {
-      success = await authCtrl.login(email, password);
-    } else {
-      success = await authCtrl.register({
-        'name': _nameController.text.trim(),
-        'email': email,
-        'password': password,
-        'aadharCard': _aadharController.text.trim(),
-        'panCard': _panController.text.trim().toUpperCase(),
-      });
-    }
-
-    if (success && mounted) {
-      final authService = ref.read(authServiceProvider);
-      final token = await authService.getIdToken();
-      final user = authService.currentUser;
-      
-      final isComplete = await dbService.isOnboardingComplete(
-        user.uid, 
-        token ?? ''
-      );
-      
-      if (mounted) {
-        if (isComplete) {
-          Navigator.pushReplacementNamed(context, AppRouter.home);
-        } else {
-          Navigator.pushReplacementNamed(context, AppRouter.onboarding);
+      if (!_isLogin) {
+        final exists = await dbService.checkEmailAvailability(email);
+        if (exists) {
+          setState(() {
+            _isLogin = true;
+            _showEmailForm = true;
+            _errorMessage = "Email registered previously. Please enter your password to login.";
+          });
+          return;
         }
+      }
+
+      bool success = false;
+      if (_isLogin) {
+        success = await authCtrl.login(email, password);
+      } else {
+        success = await authCtrl.register({
+          'name': _nameController.text.trim(),
+          'email': email,
+          'password': password,
+          'aadharCard': _aadharController.text.trim(),
+          'panCard': _panController.text.trim().toUpperCase(),
+        });
+      }
+
+      if (!success) {
+        final errorMsg = ref.read(authControllerProvider).error;
+        setState(() {
+          _errorMessage = errorMsg ?? (_isLogin ? 'Login failed.' : 'Registration failed.');
+        });
+      }
+
+      if (success && mounted) {
+        final authService = ref.read(authServiceProvider);
+        final token = await authService.getIdToken();
+        final user = authService.currentUser;
+        
+        final isComplete = await dbService.isOnboardingComplete(
+          user.uid, 
+          token ?? ''
+        );
+        
+        if (mounted) {
+          if (isComplete) {
+            Navigator.pushReplacementNamed(context, AppRouter.home);
+          } else {
+            Navigator.pushReplacementNamed(context, AppRouter.onboarding);
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
@@ -586,7 +613,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                           ),
 
                           // ── Error Message ──────────────────────────────────────────────
-                          if (_errorMessage != null) ...[
+                          if (errorMessage != null) ...[
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(12),
@@ -603,7 +630,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                       color: Colors.redAccent, size: 18),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: Text(_errorMessage!,
+                                    child: Text(errorMessage,
                                         style: const TextStyle(
                                             color: Colors.redAccent,
                                             fontSize: 13)),

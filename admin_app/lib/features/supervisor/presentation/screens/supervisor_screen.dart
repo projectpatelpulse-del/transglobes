@@ -750,6 +750,10 @@ class _SupervisorBookingDetailState
       estimatedTime: _booking.estimatedTime,
       estimatedDate: _booking.estimatedDate,
       segments: _booking.segments,
+      assignedDriverName: _booking.assignedDriverName,
+      assignedDriverPhone: _booking.assignedDriverPhone,
+      assignedDriverVehicle: _booking.assignedDriverVehicle,
+      roadmapStatus: _booking.roadmapStatus,
     );
   }
 
@@ -974,6 +978,76 @@ class _SupervisorBookingDetailState
     }
   }
 
+  Future<void> _approveRoadmapForDrivers() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surfaceColorDark,
+        title: const Text('Approve roadmap for drivers?',
+            style: TextStyle(color: Colors.white)),
+        content: const Text(
+            'Online drivers will receive this shuttle/logistics job and can accept or reject it.',
+            style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+              child: const Text('Approve & dispatch')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _saving = true);
+    try {
+      final dio = ref.read(dioProvider);
+      final paths = [
+        'logistics-bookings/${_booking.id}/roadmap/approve',
+        'logistics-booking/${_booking.id}/roadmap/approve',
+        'supervisor/roadmap/${_booking.id}/approve',
+        '$_fallbackApiBase/logistics-bookings/${_booking.id}/roadmap/approve',
+        '$_fallbackApiBase/supervisor/roadmap/${_booking.id}/approve',
+      ];
+      Object? lastError;
+      for (final path in paths) {
+        try {
+          await dio.post(path);
+          lastError = null;
+          break;
+        } catch (e) {
+          lastError = e;
+          if (e is DioException && e.response?.statusCode != 404) break;
+        }
+      }
+      if (lastError != null) throw lastError;
+
+      _updateLocalBooking(status: LogisticsBookingStatus.pendingForDriver);
+      ref.invalidate(logisticsBookingsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Roadmap approved — sent to online drivers'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: ${_formatApiError(e)}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _approveBooking() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1168,6 +1242,14 @@ class _SupervisorBookingDetailState
                         _infoRow('Mode', _booking.modeOfTravel),
                         _infoRow('Total Price', '₹${_booking.price.toStringAsFixed(0)}'),
                         _infoRow('Status', _booking.status.label.toUpperCase()),
+                        if (_booking.roadmapStatus != null)
+                          _infoRow('Roadmap', _booking.roadmapStatus!.toUpperCase()),
+                        if (_booking.assignedDriverName != null &&
+                            _booking.assignedDriverName!.isNotEmpty)
+                          _infoRow(
+                            'Assigned driver',
+                            '${_booking.assignedDriverName} · ${_booking.assignedDriverPhone ?? ''}\n${_booking.assignedDriverVehicle ?? ''}',
+                          ),
                         if (_booking.items.isNotEmpty)
                           _infoRow('Items', '${_booking.items.length} item(s)'),
                       ],
@@ -1321,6 +1403,20 @@ class _SupervisorBookingDetailState
                                 shape: RoundedRectangleBorder(
                                     borderRadius:
                                         BorderRadius.circular(8)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _saving ? null : _approveRoadmapForDrivers,
+                              icon: const Icon(Icons.send_outlined, size: 16),
+                              label: const Text('Approve & send to drivers'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.green.shade700,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(48),
                               ),
                             ),
                           ),

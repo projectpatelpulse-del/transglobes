@@ -440,26 +440,125 @@ exports.getDriverEarnings = async (req, res) => {
         const driver = await findDriver(driverId);
         if (!driver) return res.status(404).json({ success: false, message: 'Driver not found.' });
 
+        const History = require('../models/History');
         const now = new Date();
+        const todayStart = new Date(now);
+        todayStart.setHours(0, 0, 0, 0);
         const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const completedStatuses = ['completed', 'delivered'];
 
-        const [weeklyTxns, monthlyTxns, allTxns] = await Promise.all([
-            Transaction.find({ driverId: driver._id, status: 'completed', createdAt: { $gte: weekAgo } }),
-            Transaction.find({ driverId: driver._id, status: 'completed', createdAt: { $gte: monthAgo } }),
-            Transaction.find({ driverId: driver._id, status: 'completed' }),
+        const getRideEarning = (ride) =>
+            Number(ride.actualFare ?? ride.fare ?? ride.totalPrice ?? 0);
+
+        const rideFilter = (since) => {
+            const filter = {
+                driverId: driver._id,
+                status: { $in: completedStatuses },
+            };
+            if (since) filter.updatedAt = { $gte: since };
+            return filter;
+        };
+
+        const [
+            todayCabs,
+            todayLogistics,
+            weekCabs,
+            weekLogistics,
+            monthCabs,
+            monthLogistics,
+            allCabs,
+            allLogistics,
+            recentCabs,
+            recentLogistics,
+        ] = await Promise.all([
+            History.find(rideFilter(todayStart)).lean(),
+            LogisticsBooking.find(rideFilter(todayStart)).lean(),
+            History.find(rideFilter(weekAgo)).lean(),
+            LogisticsBooking.find(rideFilter(weekAgo)).lean(),
+            History.find(rideFilter(monthAgo)).lean(),
+            LogisticsBooking.find(rideFilter(monthAgo)).lean(),
+            History.find(rideFilter(null)).lean(),
+            LogisticsBooking.find(rideFilter(null)).lean(),
+            History.find(rideFilter(null))
+                .sort({ updatedAt: -1 })
+                .limit(15)
+                .populate('userId', 'name')
+                .lean(),
+            LogisticsBooking.find(rideFilter(null))
+                .sort({ updatedAt: -1 })
+                .limit(15)
+                .lean(),
         ]);
 
-        const sum = (txns) => txns.reduce((acc, t) => acc + Number(t.driverEarnings || t.amount || 0), 0);
+        const sumRides = (cabs, logistics) =>
+            [...cabs, ...logistics].reduce((acc, ride) => acc + getRideEarning(ride), 0);
+
+        const todayEarnings = sumRides(todayCabs, todayLogistics);
+        const weeklyEarnings = sumRides(weekCabs, weekLogistics);
+        const monthlyEarnings = sumRides(monthCabs, monthLogistics);
+        const totalEarnings = sumRides(allCabs, allLogistics);
+
+        const weekRides = [...weekCabs, ...weekLogistics];
+        const weeklyCompletedRides = weekRides.length;
+
+        const dayLabels = ['Su', 'M', 'T', 'W', 'Th', 'F', 'Sa'];
+        const dailyBreakdown = [];
+        for (let i = 6; i >= 0; i -= 1) {
+            const dayStart = new Date(now);
+            dayStart.setDate(dayStart.getDate() - i);
+            dayStart.setHours(0, 0, 0, 0);
+            const dayEnd = new Date(dayStart);
+            dayEnd.setHours(23, 59, 59, 999);
+
+            const dayEarnings = weekRides
+                .filter((ride) => {
+                    const rideTime = new Date(ride.updatedAt || ride.createdAt);
+                    return rideTime >= dayStart && rideTime <= dayEnd;
+                })
+                .reduce((acc, ride) => acc + getRideEarning(ride), 0);
+
+            dailyBreakdown.push({
+                label: dayLabels[dayStart.getDay()],
+                earnings: dayEarnings,
+            });
+        }
+
+        const mapTrip = (ride, type) => ({
+            bookingId: ride._id?.toString(),
+            userName: ride.userId?.name || ride.userName || 'Customer',
+            amount: getRideEarning(ride),
+            tripDistance: Number.parseFloat(ride.distance) || ride.distanceKm || 0,
+            vehicleType: ride.rideMode || ride.vehicleType || type,
+            date: ride.updatedAt || ride.createdAt,
+            status: ride.status,
+        });
+
+        const records = [
+            ...recentCabs.map((ride) => mapTrip(ride, 'CAB')),
+            ...recentLogistics.map((ride) => mapTrip(ride, 'LOGISTICS')),
+        ]
+            .sort((a, b) => new Date(b.date) - new Date(a.date))
+            .slice(0, 10);
+
+        const bonusTarget = 15;
+        const bonusAmount = 1000;
 
         return res.status(200).json({
             success: true,
             data: {
                 walletBalance: Number(driver.walletBalance || 0),
-                weeklyEarnings: sum(weeklyTxns),
-                monthlyEarnings: sum(monthlyTxns),
-                totalEarnings: sum(allTxns),
-                recentTransactions: monthlyTxns.slice(0, 20),
+                todayEarnings,
+                weeklyEarnings,
+                monthlyEarnings,
+                totalEarnings,
+                dailyBreakdown,
+                weeklyCompletedRides,
+                bonusTarget,
+                bonusAmount,
+                records,
+                page: Math.max(Number(req.query.page || 1), 1),
+                limit: Math.min(Math.max(Number(req.query.limit || 20), 1), 100),
             },
         });
     } catch (error) {

@@ -65,6 +65,13 @@ const logisticsBookingSchema = new mongoose.Schema({
     estimatedTime: { type: String, default: "" }, // e.g. "2 Days", "10:30 AM"
     estimatedDate: { type: String, default: "" }, // e.g. "2024-03-28"
 
+    // cab | logistics | shuttle (cab uses History model; this is for multi-leg bookings)
+    bookingCategory: {
+        type: String,
+        enum: ['logistics', 'shuttle'],
+        default: 'logistics',
+    },
+
     // Vehicle
     vehicleType: { type: String, required: true }, // Train, Flight, Sea Cargo, etc.
 
@@ -110,6 +117,10 @@ const logisticsBookingSchema = new mongoose.Schema({
     driverId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Driver',
+        default: null,
+    },
+    driverSnapshot: {
+        type: mongoose.Schema.Types.Mixed,
         default: null,
     },
 

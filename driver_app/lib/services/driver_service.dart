@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/booking_provider.dart';
+import '../providers/active_ride_tracking_provider.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../models/driver_model.dart';
@@ -82,8 +83,10 @@ class DriverService {
     }
   }
 
-  String _ridesPath(String suffix) => '/api/rides$suffix';
-  String _legacyRidePath(String suffix) => '/api/ride$suffix';
+  String _ridesPath(String suffix) => '/rides$suffix';
+    String _legacyRidePath(String suffix) => '/ride$suffix';
+
+  // String _legacyRidePath(String suffix) => '/api/ride$suffix';
 
   // --- Location Streaming ---
   Future<void> setOnline(bool online) async {
@@ -117,18 +120,34 @@ class DriverService {
         'lastUpdate': DateTime.now().toIso8601String(),
       });
 
-      // 2. Update via Socket.io if there's an active booking
+      // 2. Stream live location to user during active rides (Ola/Uber style)
       try {
+        final tracking = _ref.read(activeRideTrackingProvider);
         final activeBooking = _ref.read(currentActiveBookingProvider);
-        if (activeBooking != null && 
-            ['on_the_way', 'arrived', 'ongoing'].contains(activeBooking.status)) {
+        final rideId = tracking?.rideId ?? activeBooking?.id;
+        final userId = tracking?.userId ?? activeBooking?.userId ?? '';
+        final status = activeBooking?.status ?? 'accepted';
+
+        if (rideId != null &&
+            rideId.isNotEmpty &&
+            ['accepted', 'confirmed', 'on_the_way', 'arrived', 'ongoing', 'in_transit']
+                .contains(status)) {
           _socket.updateLocation(
-            rideId: activeBooking.id,
-            userId: activeBooking.userId ?? '',
+            rideId: rideId,
+            userId: userId,
             latitude: pos.latitude,
             longitude: pos.longitude,
             heading: pos.heading,
           );
+          unawaited(() async {
+            try {
+              await _repo.updateLocation(
+                pos.latitude,
+                pos.longitude,
+                heading: pos.heading,
+              );
+            } catch (_) {}
+          }());
         }
       } catch (e) {
         debugPrint("Error sending socket location update: $e");
@@ -142,25 +161,39 @@ class DriverService {
   }
 
   // --- Ride Status Management ---
-  Future<void> updateRideStatus(String rideId, String status) async {
-    await _repo.updateBookingStatus(rideId, status);
+  Future<void> updateRideStatus(String rideId, String status, {String bookingType = 'CAB'}) async {
+    await _repo.updateBookingStatus(rideId, status, bookingType: bookingType);
   }
 
-  Future<void> acceptRide(String rideId, {double? fare}) async {
-    await _repo.acceptBooking(rideId);
+  Future<void> acceptRide(
+    String rideId, {
+    double? fare,
+    required String driverId,
+    String bookingType = 'CAB',
+  }) async {
+    final type = bookingType.toUpperCase();
+    if (type == 'LOGISTICS' || type == 'SHUTTLE') {
+      await acceptBooking(rideId);
+      return;
+    }
+    await _repo.assignCabRide(rideId, driverId, fare: fare);
   }
 
-  Future<void> rejectRide(String rideId) async {
-    // For now, update status to rejected or similar
-    await _repo.updateBookingStatus(rideId, 'rejected');
+  Future<void> rejectRide(String rideId, {required String driverId, String bookingType = 'CAB'}) async {
+    final type = bookingType.toUpperCase();
+    if (type == 'LOGISTICS' || type == 'SHUTTLE') {
+      await rejectBooking(rideId);
+      return;
+    }
+    await _repo.rejectCabRide(rideId, driverId);
   }
 
   // --- New Logistics Booking APIs ---
   Future<void> acceptBooking(String id) async {
     try {
       await _api.patchWithFallback(
-        '/api/logistics/$id/accept-roadmap',
-        '/api/booking/$id/accept',
+        '/logistics/$id/accept-roadmap',
+        '/booking/$id/accept',
         {},
       );
       debugPrint('>>> Logistics booking $id accepted successfully');
@@ -173,8 +206,8 @@ class DriverService {
   Future<void> rejectBooking(String id) async {
     try {
       await _api.patchWithFallback(
-        '/api/logistics/$id/cancel',
-        '/api/booking/$id/reject',
+        '/logistics/$id/cancel',
+        '/booking/$id/reject',
         {},
       );
       debugPrint('>>> Logistics booking $id rejected successfully');
@@ -184,8 +217,8 @@ class DriverService {
     }
   }
 
-  Future<void> completeRide(String rideId, double actualFare) async {
-    await _repo.completeBooking(rideId, actualFare);
+  Future<void> completeRide(String rideId, double actualFare, {String bookingType = 'CAB'}) async {
+    await _repo.completeBooking(rideId, actualFare, bookingType: bookingType);
   }
 
   // --- Statistics ---
@@ -197,16 +230,35 @@ class DriverService {
   // --- Fetch Bookings ---
   Future<List<BookingModel>> getDriverBookings() async {
     final List<BookingModel> results = [];
+    final seen = <String>{};
 
-    // 1. Fetch regular ride bookings
+    void addAll(Iterable<BookingModel> list) {
+      for (final b in list) {
+        if (b.id.isEmpty || seen.contains(b.id)) continue;
+        seen.add(b.id);
+        results.add(b);
+      }
+    }
+
+    // Open dispatch queue (cab + approved logistics/shuttle)
+    try {
+      final pending = await _repo.getAvailableBookings();
+      if (pending.success && pending.data != null) {
+        addAll(pending.data!);
+      }
+    } catch (e) {
+      debugPrint('Error fetching pending bookings: $e');
+    }
+
+    // Assigned / active history for this driver
     try {
       final res = await _api.getWithFallback(
         _ridesPath('/driver-bookings'),
         _legacyRidePath('/driver-bookings'),
       );
       if (res != null) {
-        final List bookings = res['bookings'] ?? [];
-        results.addAll(bookings.map((e) => BookingModel.fromJson(e)));
+        final List bookings = res['bookings'] ?? res['data'] ?? [];
+        addAll(bookings.map((e) => BookingModel.fromJson(Map<String, dynamic>.from(e as Map))));
       }
     } catch (e) {
       debugPrint('Error fetching regular driver bookings: $e');
@@ -246,7 +298,7 @@ class DriverService {
     required double totalPrice,
   }) async {
     try {
-      await _api.patch('/api/logistics-bookings/$bookingId/billing', {
+      await _api.patch('/logistics-bookings/$bookingId/billing', {
         'vehiclePrice': vehiclePrice,
         'helperCost': helperCost,
         'discountAmount': discountAmount,

@@ -49,24 +49,24 @@ class AuthService {
   // Only initialize FirebaseAuth when NOT in demo mode
   final FirebaseAuth _auth = FirebaseAuth.instance;
   static final MockUser _mockUser = MockUser();
-  static final StreamController<dynamic> _webAuthController =
+  static final StreamController<dynamic> _localAuthController =
       StreamController<dynamic>.broadcast();
-  static MockUser? _webSessionUser;
-  static bool _webSessionLoaded = false;
-  static Future<void>? _webSessionLoadFuture;
+  static MockUser? _localSessionUser;
+  static bool _localSessionLoaded = false;
+  static Future<void>? _localSessionLoadFuture;
   static String? _pendingWebPhoneNumber;
   String? _cachedRestToken;
 
   AuthService() {
-    if (kIsWeb && !kDemoMode) {
-      _ensureWebSessionLoaded();
+    if (!kDemoMode) {
+      _ensureLocalSessionLoaded();
     }
   }
 
-  /// Awaits web session restoration before resolving. No-op on native.
+  /// Awaits local session restoration before resolving.
   Future<void> waitForSession() {
-    if (kIsWeb && !kDemoMode) {
-      return _ensureWebSessionLoaded();
+    if (!kDemoMode) {
+      return _ensureLocalSessionLoaded();
     }
     return Future.value();
   }
@@ -81,7 +81,7 @@ class AuthService {
 
   dynamic get currentUser {
     if (kDemoMode) return _mockUser;
-    if (kIsWeb && _webSessionUser != null) return _webSessionUser;
+    if (_localSessionUser != null) return _localSessionUser;
     return auth.currentUser;
   }
 
@@ -90,34 +90,30 @@ class AuthService {
       return Stream.value(_mockUser);
     }
 
-    if (kIsWeb) {
-      _ensureWebSessionLoaded();
-      return Stream.multi((controller) {
-        final emitCurrentState = () {
-          controller.add(_webSessionUser ?? auth.currentUser);
-        };
+    _ensureLocalSessionLoaded();
+    return Stream.multi((controller) {
+      void emitCurrentState() {
+        controller.add(_localSessionUser ?? auth.currentUser);
+      }
 
-        if (_webSessionLoaded) {
-          emitCurrentState();
-        } else {
-          _ensureWebSessionLoaded().then((_) => emitCurrentState());
+      if (_localSessionLoaded) {
+        emitCurrentState();
+      } else {
+        _ensureLocalSessionLoaded().then((_) => emitCurrentState());
+      }
+
+      final sessionSub = _localAuthController.stream.listen(controller.add);
+      final firebaseSub = auth.authStateChanges().listen((user) {
+        if (_localSessionUser == null) {
+          controller.add(user);
         }
-
-        final sessionSub = _webAuthController.stream.listen(controller.add);
-        final firebaseSub = auth.authStateChanges().listen((user) {
-          if (_webSessionUser == null) {
-            controller.add(user);
-          }
-        });
-
-        controller.onCancel = () async {
-          await sessionSub.cancel();
-          await firebaseSub.cancel();
-        };
       });
-    }
 
-    return auth.authStateChanges();
+      controller.onCancel = () async {
+        await sessionSub.cancel();
+        await firebaseSub.cancel();
+      };
+    });
   }
 
   Future<String?> getIdToken() async {
@@ -126,7 +122,7 @@ class AuthService {
     }
 
     if (kIsWeb) {
-      await _ensureWebSessionLoaded();
+      await _ensureLocalSessionLoaded();
     }
 
     final user = currentUser;
@@ -164,6 +160,14 @@ class AuthService {
     // Extract user data (handle nested 'user' key if present)
     final userData = data['user'] ?? data;
     
+    _localSessionUser = MockUser(
+      uid: userData['id']?.toString() ?? userData['_id']?.toString() ?? userData['uid']?.toString(),
+      displayName: userData['name']?.toString(),
+      email: userData['email']?.toString(),
+      phoneNumber: userData['mobileNumber']?.toString() ?? userData['phone']?.toString(),
+    );
+    _localAuthController.add(_localSessionUser);
+    
     // Also sync with web session if needed to survive refreshes
     if (kIsWeb) {
        await syncWebSessionUser(
@@ -177,9 +181,11 @@ class AuthService {
 
   Future<void> clearRestAuth() async {
     _cachedRestToken = null;
+    _localSessionUser = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_restTokenKey);
     await prefs.remove(_restUserKey);
+    _localAuthController.add(null);
   }
 
   Future<Map<String, String>> buildAuthHeaders({
@@ -209,31 +215,52 @@ class AuthService {
   }
 
 
-  Future<void> _ensureWebSessionLoaded() {
-    if (_webSessionLoaded) {
+  Future<void> _ensureLocalSessionLoaded() {
+    if (_localSessionLoaded) {
       return Future.value();
     }
 
-    _webSessionLoadFuture ??= _loadWebSession();
-    return _webSessionLoadFuture!;
+    _localSessionLoadFuture ??= _loadLocalSession();
+    return _localSessionLoadFuture!;
   }
 
-  Future<void> _loadWebSession() async {
+  Future<void> _loadLocalSession() async {
     final prefs = await SharedPreferences.getInstance();
-    final uid = prefs.getString(_webSessionUidKey);
-    final phoneNumber = prefs.getString(_webSessionPhoneKey);
+    final token = prefs.getString(_restTokenKey);
+    final userDataString = prefs.getString(_restUserKey);
 
-    if (uid != null && phoneNumber != null) {
-      _webSessionUser = MockUser(
-        uid: uid,
-        displayName: prefs.getString(_webSessionNameKey),
-        email: prefs.getString(_webSessionEmailKey),
-        phoneNumber: phoneNumber,
-      );
+    if (token != null && userDataString != null) {
+      try {
+        final data = jsonDecode(userDataString);
+        final userData = data['user'] ?? data;
+        _localSessionUser = MockUser(
+          uid: userData['id']?.toString() ?? userData['_id']?.toString() ?? userData['uid']?.toString(),
+          displayName: userData['name']?.toString(),
+          email: userData['email']?.toString(),
+          phoneNumber: userData['mobileNumber']?.toString() ?? userData['phone']?.toString(),
+        );
+      } catch (e) {
+        debugPrint('[AUTH] Failed to parse local session user: $e');
+      }
     }
 
-    _webSessionLoaded = true;
-    _webAuthController.add(_webSessionUser ?? auth.currentUser);
+    // Fallback to web session keys if they exist and no REST user was loaded
+    if (_localSessionUser == null) {
+      final uid = prefs.getString(_webSessionUidKey);
+      final phoneNumber = prefs.getString(_webSessionPhoneKey);
+
+      if (uid != null && phoneNumber != null) {
+        _localSessionUser = MockUser(
+          uid: uid,
+          displayName: prefs.getString(_webSessionNameKey),
+          email: prefs.getString(_webSessionEmailKey),
+          phoneNumber: phoneNumber,
+        );
+      }
+    }
+
+    _localSessionLoaded = true;
+    _localAuthController.add(_localSessionUser ?? auth.currentUser);
   }
 
   Future<void> _persistWebSession(MockUser user) async {
@@ -261,17 +288,17 @@ class AuthService {
     String? phoneNumber,
   }) async {
     if (!kIsWeb) return;
-    await _ensureWebSessionLoaded();
+    await _ensureLocalSessionLoaded();
 
-    final user = _webSessionUser ?? MockUser();
+    final user = _localSessionUser ?? MockUser();
     if (uid != null) user.uid = uid;
     if (displayName != null) user.displayName = displayName;
     if (email != null) user.email = email;
     if (phoneNumber != null) user.phoneNumber = phoneNumber;
 
-    _webSessionUser = user;
+    _localSessionUser = user;
     await _persistWebSession(user);
-    _webAuthController.add(user);
+    _localAuthController.add(user);
   }
 
   Future<void> _clearWebSession() async {
@@ -280,24 +307,24 @@ class AuthService {
     await prefs.remove(_webSessionPhoneKey);
     await prefs.remove(_webSessionNameKey);
     await prefs.remove(_webSessionEmailKey);
-    _webSessionUser = null;
-    _webAuthController.add(null);
+    _localSessionUser = null;
+    _localAuthController.add(null);
   }
 
   Future<void> _signInWebBypassUser(String phoneNumber) async {
-    await _ensureWebSessionLoaded();
+    await _ensureLocalSessionLoaded();
 
     final normalizedDigits = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
     final sessionUser = MockUser(
       uid: 'web-user-$normalizedDigits',
       phoneNumber: phoneNumber,
-      displayName: _webSessionUser?.displayName,
-      email: _webSessionUser?.email,
+      displayName: _localSessionUser?.displayName,
+      email: _localSessionUser?.email,
     );
 
-    _webSessionUser = sessionUser;
+    _localSessionUser = sessionUser;
     await _persistWebSession(sessionUser);
-    _webAuthController.add(sessionUser);
+    _localAuthController.add(sessionUser);
   }
 
   // Phone OTP Authentication

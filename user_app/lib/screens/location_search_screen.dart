@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'package:flutter_map/flutter_map.dart';
@@ -176,7 +175,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
       final apiKey = AppConfig.googleMapsApiKey;
       final apiService = ref.read(apiServiceProvider);
       final response = await apiService.get(
-        '/api/maps/autocomplete?input=${Uri.encodeComponent(query)}&key=$apiKey&components=country:in',
+        '/maps/autocomplete?input=${Uri.encodeComponent(query)}&key=$apiKey&components=country:in',
       );
 
       if (mounted) {
@@ -212,7 +211,7 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
         final apiKey = AppConfig.googleMapsApiKey;
         final apiService = ref.read(apiServiceProvider);
         final response = await apiService.get(
-          '/api/maps/details?place_id=${location['place_id']}&key=$apiKey&fields=geometry',
+          '/maps/details?place_id=${location['place_id']}&key=$apiKey&fields=geometry',
         );
         final loc = (response as Map<String, dynamic>)['result']['geometry']['location'];
         target = LatLng(loc['lat'], loc['lng']);

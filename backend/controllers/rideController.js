@@ -4,6 +4,10 @@ const History = require("../models/History");
 const User = require("../models/User"); // used for populating name
 const LogisticsBooking = require("../models/LogisticsBooking"); // Add this
 const { notifyAllDrivers } = require('../utils/notificationService');
+const {
+    broadcastNewRideToOnlineDrivers,
+    notifyAdminAndSupervisor,
+} = require('../utils/driverDispatch');
 
 const Review = require("../models/Review");
 
@@ -56,6 +60,90 @@ const resolveDocId = (value) => {
     return value.toString();
 };
 
+const resolveUserSocketRooms = async (ride) => {
+    const rooms = new Set();
+    if (!ride) return [];
+
+    const rideRoom = ride._id?.toString?.();
+    if (rideRoom) rooms.add(rideRoom);
+
+    const userRef = ride.userId;
+    if (userRef?._id) {
+        rooms.add(userRef._id.toString());
+    }
+    if (typeof userRef === 'object' && userRef?.uid) {
+        rooms.add(userRef.uid.toString());
+    }
+    if (userRef && typeof userRef !== 'object') {
+        rooms.add(userRef.toString());
+    }
+
+    try {
+        let userDoc = null;
+        const mongoUserId = userRef?._id?.toString?.()
+            || (mongoose.Types.ObjectId.isValid(userRef) ? userRef.toString() : null);
+        if (mongoUserId) {
+            userDoc = await User.findById(mongoUserId).select('uid _id').lean();
+        } else if (userRef) {
+            userDoc = await User.findOne({
+                $or: [{ uid: userRef.toString() }, { firebaseId: userRef.toString() }],
+            }).select('uid _id').lean();
+        }
+        if (userDoc?._id) rooms.add(userDoc._id.toString());
+        if (userDoc?.uid) rooms.add(userDoc.uid.toString());
+    } catch (lookupError) {
+        console.warn('[SOCKET] Could not resolve user rooms:', lookupError.message);
+    }
+
+    return [...rooms].filter(Boolean);
+};
+
+const resolveDriverRecord = async (driverId) => {
+    if (!driverId) return null;
+    const Driver = require('../models/Driver');
+    let driver = null;
+    if (mongoose.Types.ObjectId.isValid(driverId)) {
+        driver = await Driver.findById(driverId).select(
+            'name mobileNumber phoneNumber vehicleNumberPlate vehicleModel photo uid _id location'
+        );
+    }
+    if (!driver) {
+        driver = await Driver.findOne({
+            $or: [{ uid: driverId }, { firebaseId: driverId }],
+        }).select(
+            'name mobileNumber phoneNumber vehicleNumberPlate vehicleModel photo uid _id location'
+        );
+    }
+    return driver;
+};
+
+const buildDriverSnapshot = (driver) => {
+    if (!driver) return null;
+    return {
+        driver_id: driver._id,
+        name: driver.name || 'Driver',
+        phone: driver.mobileNumber || driver.phoneNumber || '',
+        vehicle_number: driver.vehicleNumberPlate || 'N/A',
+        vehicle_name: driver.vehicleModel || 'Vehicle',
+        photo: driver.photo || '',
+    };
+};
+
+const formatDriverForClient = (snapshot) => {
+    if (!snapshot) return null;
+    return {
+        driver_id: snapshot.driver_id?.toString?.() || snapshot.driver_id,
+        _id: snapshot.driver_id?.toString?.() || snapshot.driver_id,
+        name: snapshot.name || 'Driver',
+        phone: snapshot.phone || '',
+        vehicle_number: snapshot.vehicle_number || 'N/A',
+        vehicle_name: snapshot.vehicle_name || 'Vehicle',
+        vehicleNumber: snapshot.vehicle_number || 'N/A',
+        vehicleName: snapshot.vehicle_name || 'Vehicle',
+        photo: snapshot.photo || '',
+    };
+};
+
 exports.getRideTypes = async (req, res) => {
     try {
         let rides = await RideType.find({ status: true });
@@ -92,10 +180,33 @@ exports.getRideById = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Ride not found.' });
         }
 
+        let driverForClient = formatDriverForClient(ride.driverSnapshot);
+        if (!driverForClient && ride.driverId) {
+            const driver = await resolveDriverRecord(ride.driverId);
+            if (driver) {
+                driverForClient = formatDriverForClient(buildDriverSnapshot(driver));
+            }
+        }
+
+        const payload = {
+            ...ride,
+            bookingId: ride._id,
+            otp: ride.otp,
+            driver: driverForClient,
+            driverSnapshot: ride.driverSnapshot || (driverForClient ? {
+                driver_id: driverForClient.driver_id,
+                name: driverForClient.name,
+                phone: driverForClient.phone,
+                vehicle_number: driverForClient.vehicle_number,
+                vehicle_name: driverForClient.vehicle_name,
+                photo: driverForClient.photo,
+            } : null),
+        };
+
         return res.status(200).json({
             success: true,
             type,
-            data: ride,
+            data: payload,
         });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
@@ -140,7 +251,24 @@ exports.getMyRides = async (req, res) => {
                 : Promise.resolve([]),
         ]);
 
-        const data = [...historyRides, ...logisticsBookings].sort(
+        const taggedCab = historyRides.map((ride) => ({
+            ...ride,
+            type: 'cab',
+            bookingCategory: 'cab',
+            displayType: 'CAB',
+        }));
+
+        const taggedLogistics = logisticsBookings.map((booking) => {
+            const category = booking.bookingCategory === 'shuttle' ? 'shuttle' : 'logistics';
+            return {
+                ...booking,
+                type: category,
+                bookingCategory: category,
+                displayType: category === 'shuttle' ? 'SHUTTLE' : 'LOGISTICS',
+            };
+        });
+
+        const data = [...taggedCab, ...taggedLogistics].sort(
             (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
         );
 
@@ -426,6 +554,48 @@ exports.createRideRequest = async (req, res) => {
             ]
         });
 
+        if (req.io) {
+            const socketData = {
+                id: newRide._id.toString(),
+                userName: user.name || 'Customer',
+                phone: user.mobileNumber,
+                pick: locations.pickup.address,
+                drop: locations.dropoff.address,
+                pickupLat: locations.pickup.latitude,
+                pickupLng: locations.pickup.longitude,
+                dropLat: locations.dropoff.latitude,
+                dropLng: locations.dropoff.longitude,
+                distance: distance || 0,
+                fare: fare,
+                rideMode: rideMode,
+                vehicleType: vehicleType || rideMode,
+                status: 'pending',
+                userId: user._id.toString(),
+                type: 'CAB',
+                bookingCategory: 'cab',
+                message: 'New cab ride requested',
+            };
+
+            // Cab (Ola/Uber style): all online drivers + admin/supervisor dashboards
+            await broadcastNewRideToOnlineDrivers(req.io, socketData, {
+                pushTitle: 'New cab ride',
+                pushBody: `${locations.pickup.address} → ${locations.dropoff.address}`,
+            });
+
+            notifyAdminAndSupervisor(req.io, {
+                id: newRide._id.toString(),
+                userName: user.name || 'Customer',
+                type: 'CAB',
+                bookingCategory: 'cab',
+                status: 'pending',
+                pickup: locations.pickup.address,
+                drop: locations.dropoff.address,
+                fare,
+                distance: distance || 0,
+                message: 'New cab ride requested',
+            });
+        }
+
         res.status(201).json({
             success: true,
             message: "Ride request created successfully",
@@ -439,10 +609,6 @@ exports.createRideRequest = async (req, res) => {
         });
     }
 };
-
-// ------------------------------------------------------------------
-// Driver APIs
-// ------------------------------------------------------------------
 
 // generic list of all rides (could be filtered by status, driverId, etc.)
 exports.getRideDetails = async (req, res) => {
@@ -536,11 +702,13 @@ exports.getPendingRides = async (req, res) => {
 exports.assignRide = async (req, res) => {
     try {
         const { rideId } = req.params;
-        const { driverId, fare } = req.body;
-        
+        const { driverId: bodyDriverId, fare } = req.body;
+        const authDriverId = req.user?.uid || req.user?.id || req.user?.firebaseId;
+        const resolvedDriverId = bodyDriverId || authDriverId;
+
         let ride = await History.findById(rideId).populate('userId', 'name mobileNumber');
         let isLogistics = false;
-        
+
         if (!ride) {
             const LogisticsBooking = require('../models/LogisticsBooking');
             ride = await LogisticsBooking.findById(rideId);
@@ -551,37 +719,19 @@ exports.assignRide = async (req, res) => {
         ride.status = isLogistics ? 'confirmed' : 'accepted';
         ride.driverActionAt = new Date();
         if (fare) ride.fare = fare;
-        
-        // Generate OTP for logistics if missing
-        if (isLogistics && !ride.otp) {
+
+        if (!ride.otp) {
             ride.otp = Math.floor(1000 + Math.random() * 9000).toString();
         }
 
-        // populate snapshot if we know driverId
-        if (driverId) {
-            const Driver = require('../models/Driver');
-            const mongoose = require('mongoose');
-            let driver;
-            if (mongoose.Types.ObjectId.isValid(driverId)) {
-                driver = await Driver.findById(driverId).select('name mobileNumber vehicleNumberPlate vehicleModel photo _id');
-            }
-            if (!driver) {
-                driver = await Driver.findOne({ uid: driverId }).select('name mobileNumber vehicleNumberPlate vehicleModel photo _id');
-            }
-            if (!driver) {
-                driver = await Driver.findOne({ firebaseId: driverId }).select('name mobileNumber vehicleNumberPlate vehicleModel photo _id');
-            }
-            if (driver) {
-                ride.driverId = driver._id;
-                ride.driverSnapshot = {
-                    driver_id: driver._id.toString(),
-                    name: driver.name || 'Driver',
-                    phone: driver.mobileNumber || '',
-                    vehicle_number: driver.vehicleNumberPlate || 'N/A',
-                    vehicle_name: driver.vehicleModel || 'Vehicle',
-                    photo: driver.photo || ''
-                };
-            }
+        let driverSnapshot = null;
+        const driver = await resolveDriverRecord(resolvedDriverId);
+        if (driver) {
+            ride.driverId = driver._id;
+            driverSnapshot = buildDriverSnapshot(driver);
+            ride.driverSnapshot = driverSnapshot;
+        } else {
+            console.warn('[ASSIGN-RIDE] Driver record not found for id:', resolvedDriverId);
         }
 
         await ride.save();
@@ -594,19 +744,38 @@ exports.assignRide = async (req, res) => {
             const bookingUserPhone = isLogistics
                 ? (ride.userPhone || '')
                 : (ride.mobileNumber || ride.userId?.mobileNumber || '');
-            const targetUserRoom = ride.userId?._id?.toString?.() || ride.userId?.toString?.() || '';
-            
-            // Emit to user's personal room AND the specific ride room
-            req.io.to(targetUserRoom).to(ride._id.toString()).emit("ride_accepted", {
+            const userRooms = await resolveUserSocketRooms(ride);
+            let rideAcceptedEmitter = req.io;
+            userRooms.forEach((room) => {
+                rideAcceptedEmitter = rideAcceptedEmitter.to(room);
+            });
+            console.log(`[RIDE-DEBUG] ride_accepted rooms: ${userRooms.join(', ')}`);
+
+            const acceptedPayload = {
                 rideId: ride._id.toString(),
                 status: ride.status,
-                driver: ride.driverSnapshot,
+                driver: formatDriverForClient(driverSnapshot || ride.driverSnapshot),
                 fare: ride.totalPrice || ride.fare,
                 otp: ride.otp,
-                type: isLogistics ? 'LOGISTICS' : 'RETAIL'
-            });
-            if (driverId) {
-                const targetDriverRoom = driverId.toString();
+                type: isLogistics ? 'LOGISTICS' : 'CAB',
+            };
+            rideAcceptedEmitter.emit("ride_accepted", acceptedPayload);
+            rideAcceptedEmitter.emit("ride_status_update", acceptedPayload);
+
+            if (driver?.location?.coordinates?.length >= 2) {
+                const [lng, lat] = driver.location.coordinates;
+                rideAcceptedEmitter.emit("driver_location_update", {
+                    rideId: ride._id.toString(),
+                    latitude: lat,
+                    longitude: lng,
+                    heading: 0,
+                });
+            }
+            const targetDriverRoom =
+                driver?.uid?.toString() ||
+                driver?._id?.toString() ||
+                resolvedDriverId;
+            if (targetDriverRoom) {
                 req.io.to(targetDriverRoom).emit("new_ride", {
                     id: ride._id.toString(),
                     userName: bookingUserName,
@@ -622,7 +791,7 @@ exports.assignRide = async (req, res) => {
                     rideMode: (isLogistics ? ride.vehicleType : ride.rideMode || 'economy'),
                     status: ride.status,
                     userId: ride.userId?.toString(),
-                    type: isLogistics ? 'LOGISTICS' : 'RETAIL',
+                    type: isLogistics ? 'LOGISTICS' : 'CAB',
                     otp: ride.otp,
                     vehicleType: ride.vehicleType,
                     transportName: ride.transportName,
@@ -713,7 +882,7 @@ exports.rejectRide = async (req, res) => {
             req.io.emit("ride_status_updated", {
                 rideId: ride._id.toString(),
                 status: ride.status,
-                type: isLogistics ? 'LOGISTICS' : 'RETAIL'
+                type: isLogistics ? 'LOGISTICS' : 'CAB'
             });
         }
 
@@ -857,7 +1026,7 @@ exports.verifyRideOtp = async (req, res) => {
                 req.io.to(targetUserRoom).to(ride._id.toString()).emit("ride_status_update", {
                     rideId: ride._id.toString(),
                     status: ride.status,
-                    type: isLogistics ? 'LOGISTICS' : 'RETAIL'
+                    type: isLogistics ? 'LOGISTICS' : 'CAB'
                 });
             }
         }

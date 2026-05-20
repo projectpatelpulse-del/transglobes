@@ -125,8 +125,8 @@ class DriverRepository {
   }
 
   Future<ApiResponse<CompleteTripResponse>> completeTrip(
-      CompleteTripRequest request) async {
-    final response = await _repo.completeBooking(request.bookingId, request.distance);
+      CompleteTripRequest request, {String bookingType = 'CAB'}) async {
+    final response = await _repo.completeBooking(request.bookingId, request.distance, bookingType: bookingType);
     return ApiResponse<CompleteTripResponse>(
       success: response.success,
       message: response.message ?? '',

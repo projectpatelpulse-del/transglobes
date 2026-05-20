@@ -48,7 +48,7 @@ class RideService {
   }) async {
     final mobileNumber = _extractMobileNumber();
     final payload = {
-      if (mobileNumber != null) 'mobileNumber': mobileNumber,
+      'mobileNumber': ?mobileNumber,
       'locations': {
         'pickup': {
           'title': pickupAddress,
@@ -70,8 +70,8 @@ class RideService {
       'paymentMode': 'cash',
       'isScheduled': isScheduled,
       if (scheduledTime != null) 'scheduledTime': scheduledTime.toIso8601String(),
-      if (vehicleType != null) 'vehicleType': vehicleType,
-      if (typeOfGood != null) 'typeOfGood': typeOfGood,
+      'vehicleType': ?vehicleType,
+      'typeOfGood': ?typeOfGood,
     };
     final response = await _apiService.postWithFallback(
       _ridePath('/book'),
@@ -94,16 +94,16 @@ class RideService {
   }) async {
     final mobileNumber = _extractMobileNumber();
     final payload = {
-      if (mobileNumber != null) 'mobileNumber': mobileNumber,
+      'mobileNumber': ?mobileNumber,
       'locations': locations,
       'rideMode': rideMode,
       'fare': fare,
-      if (distance != null) 'distance': distance,
-      if (paymentMode != null) 'paymentMode': paymentMode,
-      if (vehicleType != null) 'vehicleType': vehicleType,
-      if (typeOfGood != null) 'typeOfGood': typeOfGood,
-      if (helperCount != null) 'helperCount': helperCount,
-      if (logisticItems != null) 'logisticItems': logisticItems,
+      'distance': ?distance,
+      'paymentMode': ?paymentMode,
+      'vehicleType': ?vehicleType,
+      'typeOfGood': ?typeOfGood,
+      'helperCount': ?helperCount,
+      'logisticItems': ?logisticItems,
     };
     final response = await _apiService.postWithFallback(
       _ridePath('/book'),
@@ -126,12 +126,36 @@ class RideService {
   }
 
   Future<RideModel?> getRideById(String rideId) async {
+    final data = await fetchRidePayload(rideId);
+    return data != null ? RideModel.fromJson(data) : null;
+  }
+
+  Future<Map<String, dynamic>?> fetchRidePayload(String rideId) async {
     final response = await _apiService.getWithFallback(
       _ridePath('/$rideId'),
       _legacyRidePath('/rides/$rideId'),
     );
-    final data = response is Map<String, dynamic> ? (response['data'] ?? response) : response;
-    return data != null ? RideModel.fromJson(Map<String, dynamic>.from(data as Map)) : null;
+    if (response is! Map<String, dynamic>) return null;
+    if (response['success'] != true) return null;
+    final data = response['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
+  }
+
+  bool isRideAcceptedStatus(String? status) {
+    if (status == null) return false;
+    switch (status.toLowerCase()) {
+      case 'accepted':
+      case 'confirmed':
+      case 'on_the_way':
+      case 'arrived':
+      case 'ongoing':
+      case 'in_transit':
+        return true;
+      default:
+        return false;
+    }
   }
 
   Future<RideModel> updateRideStatus(
@@ -141,7 +165,7 @@ class RideService {
   }) async {
     final payload = {
       'status': status,
-      if (delayReason != null) 'delayReason': delayReason,
+      'delayReason': ?delayReason,
     };
     final response = await _apiService.putWithFallback(
       _ridePath('/$rideId/status'),

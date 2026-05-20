@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
-import '../services/ride_service.dart';
 import '../widgets/leaflet_map.dart';
 import 'searching_ride_screen.dart';
 import '../services/rest_api_repository.dart';

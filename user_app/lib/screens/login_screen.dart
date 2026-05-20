@@ -1,14 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../providers/api_state_providers.dart';
-import '../services/auth_service.dart';
-import '../services/api_service.dart';
-import '../providers/app_providers.dart';
 import 'home_screen.dart';
-import 'name_input_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -28,7 +23,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   bool _isLogin = true;
   bool _obscurePassword = true;
 
-
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
@@ -45,8 +39,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
     _slideAnimation =
         Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
-    );
+          CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
+        );
 
     _animationController.forward();
   }
@@ -60,7 +54,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     _animationController.dispose();
     super.dispose();
   }
-
 
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
@@ -97,7 +90,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       }
     }
   }
-
 
   void _showSnackBar(String message, {required bool isSuccess}) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -158,8 +150,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
             Center(
               child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
                 child: FadeTransition(
                   opacity: _fadeAnimation,
                   child: SlideTransition(
@@ -217,7 +211,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 Center(
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 20),
+                                      horizontal: 20,
+                                    ),
                                     child: Text(
                                       _isLogin
                                           ? 'Welcome back! Please login to continue.'
@@ -232,7 +227,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   ),
                                 ),
 
-
                                 const SizedBox(height: 40),
 
                                 if (!_isLogin) ...[
@@ -241,17 +235,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     label: 'Full Name',
                                     hint: 'Enter your name',
                                     icon: Icons.person_outline,
-                                    validator: (v) => (v == null || v.isEmpty) ? 'Name is required' : null,
+                                    validator: (v) => (v == null || v.isEmpty)
+                                        ? 'Name is required'
+                                        : null,
                                   ),
                                   const SizedBox(height: 20),
                                   _buildTextField(
                                     controller: _phoneController,
                                     label: 'Phone Number',
-                                    hint: 'Enter phone number',
+                                    hint: 'Enter 10 digit phone number',
                                     icon: Icons.phone_android_outlined,
-                                    keyboardType: TextInputType.phone,
-                                    validator: (v) => (v == null || v.length < 10) ? 'Valid phone required' : null,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(10),
+                                    ],
+                                    validator: (v) {
+                                      if (v == null || v.trim().isEmpty) {
+                                        return 'Phone number is required';
+                                      }
+
+                                      if (v.length != 10) {
+                                        return 'Phone number must be exactly 10 digits';
+                                      }
+
+                                      return null;
+                                    },
                                   ),
+
+                                  // _buildTextField(
+                                  //   controller: _phoneController,
+                                  //   label: 'Phone Number',
+                                  //   hint: 'Enter phone number',
+                                  //   icon: Icons.phone_android_outlined,
+                                  //   keyboardType: TextInputType.phone,
+                                  //   validator: (v) => (v == null || v.length < 10) ? 'Valid phone required' : null,
+                                  // ),
                                   const SizedBox(height: 20),
                                 ],
 
@@ -261,7 +280,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   hint: 'Enter your email',
                                   icon: Icons.email_outlined,
                                   keyboardType: TextInputType.emailAddress,
-                                  validator: (v) => (v == null || !v.contains('@')) ? 'Valid email required' : null,
+                                  validator: (v) =>
+                                      (v == null || !v.contains('@'))
+                                      ? 'Valid email required'
+                                      : null,
                                 ),
                                 const SizedBox(height: 20),
 
@@ -272,8 +294,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   icon: Icons.lock_outline,
                                   isPassword: true,
                                   obscureText: _obscurePassword,
-                                  onToggleVisibility: () => setState(() => _obscurePassword = !_obscurePassword),
-                                  validator: (v) => (v == null || v.length < 6) ? 'Min 6 characters required' : null,
+                                  onToggleVisibility: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                  validator: (v) => (v == null || v.length < 6)
+                                      ? 'Min 6 characters required'
+                                      : null,
                                 ),
 
                                 if (_isLogin)
@@ -281,10 +307,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     alignment: Alignment.centerRight,
                                     child: TextButton(
                                       onPressed: () {},
-                                      child: Text('Forgot Password?', style: TextStyle(color: context.theme.primaryColor, fontSize: 13)),
+                                      child: Text(
+                                        'Forgot Password?',
+                                        style: TextStyle(
+                                          color: context.theme.primaryColor,
+                                          fontSize: 13,
+                                        ),
+                                      ),
                                     ),
                                   ),
-
 
                                 const SizedBox(height: 32),
 
@@ -293,34 +324,63 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   width: double.infinity,
                                   height: 56,
                                   child: ElevatedButton(
-                                    onPressed: authState.isLoading ? null : _handleSubmit,
+                                    onPressed: authState.isLoading
+                                        ? null
+                                        : _handleSubmit,
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: context.theme.primaryColor,
-                                      disabledBackgroundColor: context.theme.disabledColor,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                      backgroundColor:
+                                          context.theme.primaryColor,
+                                      disabledBackgroundColor:
+                                          context.theme.disabledColor,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
                                     ),
                                     child: authState.isLoading
-                                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                        ? const SizedBox(
+                                            width: 24,
+                                            height: 24,
+                                            child: CircularProgressIndicator(
+                                              color: Colors.white,
+                                              strokeWidth: 2,
+                                            ),
+                                          )
                                         : Text(
-                                            _isLogin ? 'Login' : 'Create Account',
-                                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                                            _isLogin
+                                                ? 'Login'
+                                                : 'Create Account',
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
                                           ),
                                   ),
                                 ),
 
-
                                 const SizedBox(height: 36),
                                 Center(
                                   child: TextButton(
-                                    onPressed: () => setState(() => _isLogin = !_isLogin),
+                                    onPressed: () =>
+                                        setState(() => _isLogin = !_isLogin),
                                     child: RichText(
                                       text: TextSpan(
-                                        text: _isLogin ? "Don't have an account? " : "Already have an account? ",
-                                        style: TextStyle(color: context.colors.textSecondary, fontSize: 13),
+                                        text: _isLogin
+                                            ? "Don't have an account? "
+                                            : "Already have an account? ",
+                                        style: TextStyle(
+                                          color: context.colors.textSecondary,
+                                          fontSize: 13,
+                                        ),
                                         children: [
                                           TextSpan(
-                                            text: _isLogin ? 'Sign Up' : 'Login',
-                                            style: TextStyle(color: context.theme.primaryColor, fontWeight: FontWeight.bold),
+                                            text: _isLogin
+                                                ? 'Sign Up'
+                                                : 'Login',
+                                            style: TextStyle(
+                                              color: context.theme.primaryColor,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -355,37 +415,61 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     VoidCallback? onToggleVisibility,
     TextInputType keyboardType = TextInputType.text,
     String? Function(String?)? validator,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: context.colors.textPrimary,
+          ),
+        ),
         const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           obscureText: obscureText,
           keyboardType: keyboardType,
           validator: validator,
+          inputFormatters: inputFormatters,
+
           style: TextStyle(color: context.colors.textPrimary, fontSize: 15),
           decoration: InputDecoration(
             hintText: hint,
-            prefixIcon: Icon(icon, size: 20, color: context.theme.primaryColor.withOpacity(0.7)),
+            prefixIcon: Icon(
+              icon,
+              size: 20,
+              color: context.theme.primaryColor.withOpacity(0.7),
+            ),
             suffixIcon: isPassword
                 ? IconButton(
-                    icon: Icon(obscureText ? Icons.visibility_off : Icons.visibility, size: 20),
+                    icon: Icon(
+                      obscureText ? Icons.visibility_off : Icons.visibility,
+                      size: 20,
+                    ),
                     onPressed: onToggleVisibility,
                   )
                 : null,
             filled: true,
             fillColor: context.theme.cardColor,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: context.theme.dividerColor.withOpacity(0.1)),
+              borderSide: BorderSide(
+                color: context.theme.dividerColor.withOpacity(0.1),
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: context.theme.dividerColor.withOpacity(0.1)),
+              borderSide: BorderSide(
+                color: context.theme.dividerColor.withOpacity(0.1),
+              ),
             ),
           ),
         ),
@@ -393,4 +477,3 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 }
-

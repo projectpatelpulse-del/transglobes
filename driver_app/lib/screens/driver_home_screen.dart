@@ -17,6 +17,7 @@ import 'package:driver_app/widgets/status_chip.dart';
 import 'package:driver_app/screens/booking/booking_detail_screen.dart';
 import 'package:driver_app/services/socket_service.dart';
 import 'package:driver_app/providers/booking_provider.dart';
+import 'package:driver_app/providers/active_ride_tracking_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:driver_app/features/driver/controllers/driver_providers.dart';
 import 'package:driver_app/features/driver/models/request/update_location_request.dart';
@@ -152,40 +153,22 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       }
     });
 
-    // Listen to changes in the pendingBookingsProvider (POLLING results)
-    ref.listenManual(pendingBookingsProvider, (previous, next) {
+    // Polling fallback when socket missed a new_ride event
+    ref.listenManual(incomingRideRequestsProvider, (previous, next) {
       try {
-        if (next.isNotEmpty &&
-            ref.read(driverStatusProvider) == DriverStatus.available) {
-          final currentRequest = ref.read(currentRideRequestProvider);
-          if (currentRequest == null) {
-            final firstRide = next[0]; // Safe index access
-
-            print(
-                "🔍 [DEBUG] Polling handler activated for ride: ${firstRide.id}");
-
-            ref.read(currentRideRequestProvider.notifier).setRide({
-              'id': firstRide.id,
-              'userName': firstRide.userName,
-              'phone': firstRide.userPhone,
-              'pick': firstRide.pickupAddress,
-              'drop': firstRide.dropAddress,
-              'fare': firstRide.fare,
-              'distance': firstRide.distanceKm,
-              'rideMode': firstRide.subType,
-              'status': firstRide.status,
-              'pickupLat': firstRide.pickupLat,
-              'pickupLng': firstRide.pickupLng,
-              'dropLat': firstRide.dropLat,
-              'dropLng': firstRide.dropLng,
-              'userId': firstRide.userId,
-              'otp': firstRide.otp,
-            });
-            ref.read(showRequestProvider.notifier).show();
-          }
+        if (next.isEmpty ||
+            ref.read(driverStatusProvider) != DriverStatus.available) {
+          return;
         }
+        if (ref.read(currentRideRequestProvider) != null) return;
+
+        final firstRide = next.first;
+        debugPrint('[DISPATCH] Polling surfaced ride ${firstRide.id} (${firstRide.dispatchType})');
+
+        ref.read(currentRideRequestProvider.notifier).setRide(firstRide.toRideRequestMap());
+        ref.read(showRequestProvider.notifier).show();
       } catch (e) {
-        print("🔍 [DEBUG] Error in ride listener: $e");
+        debugPrint('Error in incoming ride listener: $e');
       }
     });
 
@@ -212,15 +195,26 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
         print("Driver App Received New Ride Request: $data");
 
         try {
-          // Use the central mapper to handle status, etc. correctly
+          final bookingType = (data['type'] ?? data['bookingCategory'] ?? 'CAB')
+              .toString()
+              .toUpperCase();
+          final status = (data['status'] ?? 'pending').toString().toLowerCase();
+
+          // Cab: show immediately. Logistics/shuttle: only after roadmap approval.
+          final isCab = bookingType == 'CAB' || bookingType == 'RETAIL';
+          final isApprovedJob = status == 'pending_for_driver' ||
+              (data['roadmapStatus']?.toString().toLowerCase() == 'approved');
+          if (!isCab && !isApprovedJob) {
+            return;
+          }
+
           final newBooking = BookingModel.fromJson(data);
+          ref.read(bookingProvider.notifier).addIncomingRequest(newBooking);
 
-          // Always add to booking provider so the Cabs/Logistics tabs stay updated
-          ref.read(bookingProvider.notifier).addBooking(newBooking);
-
-          // Only show the Request Overlay if driver is Online/Available
           if (ref.read(driverStatusProvider) == DriverStatus.available) {
-            ref.read(currentRideRequestProvider.notifier).setRide(data);
+            ref.read(currentRideRequestProvider.notifier).setRide(
+                  Map<String, dynamic>.from(data as Map),
+                );
             ref.read(showRequestProvider.notifier).show();
           }
         } catch (e) {
@@ -231,7 +225,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       _rideAssignedSub?.cancel();
       _rideAssignedSub = socketService.rideAssignedStream.listen((data) {
         final currentRide = ref.read(currentRideRequestProvider);
-        if (currentRide != null && currentRide['id'] == data['rideId']) {
+        final takenId = data['rideId']?.toString() ?? data['bookingId']?.toString();
+        if (currentRide != null && currentRide['id']?.toString() == takenId) {
           print(
               "Hiding ride request card as it was assigned to another driver");
           ref.read(showRequestProvider.notifier).hide();
@@ -324,18 +319,34 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
       if (mounted) {
         setState(() => _currentPosition = position);
 
-        // Polling: Update location on backend if trip is in progress
+        final tracking = ref.read(activeRideTrackingProvider);
         final currentBooking = ref.read(currentActiveBookingProvider);
-        if (currentBooking != null && currentBooking.status == 'ongoing') {
-          ref
-              .read(driverRepositoryProvider)
-              .updateLiveLocation(UpdateLocationRequest(
-                lat: position.latitude,
-                lng: position.longitude,
+        final activeId = tracking?.rideId ?? currentBooking?.id;
+        final activeStatus = currentBooking?.status ?? 'accepted';
+        if (activeId != null &&
+            ['accepted', 'on_the_way', 'arrived', 'ongoing', 'in_transit']
+                .contains(activeStatus)) {
+          ref.read(socketServiceProvider).updateLocation(
+                rideId: activeId,
+                userId: tracking?.userId ?? currentBooking?.userId ?? '',
+                latitude: position.latitude,
+                longitude: position.longitude,
                 heading: position.heading,
-                bookingId: currentBooking.id,
-              ))
-              .catchError((e) => debugPrint("Location sync error: $e"));
+              );
+          unawaited(() async {
+            try {
+              await ref.read(driverRepositoryProvider).updateLiveLocation(
+                    UpdateLocationRequest(
+                      lat: position.latitude,
+                      lng: position.longitude,
+                      heading: position.heading,
+                      bookingId: activeId,
+                    ),
+                  );
+            } catch (e) {
+              debugPrint("Location sync error: $e");
+            }
+          }());
         }
       }
     });
@@ -562,8 +573,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                 right: 0,
                 child: RideRequestCard(
                   rideData: ref.watch(currentRideRequestProvider),
-                  adminId: '69a022ae5b6a588bae493d9d', // Default Admin Gaurav
-                  adminName: 'Gaurav (Admin)',
                   onAccept: (fare) async {
                     final profileState =
                         ref.read(driverProfileControllerProvider);
@@ -572,36 +581,73 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                     final rideData = ref.read(currentRideRequestProvider);
                     if (rideData != null) {
                       try {
-                        // Call backend to accept the ride
-                        await ref
-                            .read(driverServiceProvider)
-                            .acceptRide(rideData['id'], fare: fare);
-                        // Update local state
+                        final driverId = profileState.data!.id;
+                        final bookingType = (rideData['type'] ??
+                                rideData['bookingCategory'] ??
+                                'CAB')
+                            .toString();
+                        final rideId = rideData['id'].toString();
+                        final userId = rideData['userId']?.toString() ?? '';
+                        await ref.read(driverServiceProvider).acceptRide(
+                              rideId,
+                              fare: fare,
+                              driverId: driverId,
+                              bookingType: bookingType,
+                            );
+                        ref.read(activeRideTrackingProvider.notifier).state =
+                            ActiveRideTracking(rideId: rideId, userId: userId);
+                        ref.read(driverServiceProvider).setOnline(true);
+                        ref.read(socketServiceProvider).joinRide(rideId);
                         ref
                             .read(bookingProvider.notifier)
-                            .acceptBooking(rideData['id']);
+                            .acceptBooking(rideId);
 
-                        // Hide request and navigate to detail
                         ref.read(showRequestProvider.notifier).hide();
+                        ref.read(currentRideRequestProvider.notifier).setRide(null);
 
                         if (!context.mounted) return;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (context) => BookingDetailScreen(
-                              bookingId: rideData['id'],
+                              bookingId: rideData['id'].toString(),
                             ),
                           ),
                         );
                       } catch (e) {
                         debugPrint("Error accepting ride: $e");
-                        // Optionally show snackbar
-                        return;
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Could not accept: $e')),
+                          );
+                        }
                       }
                     }
                   },
-                  onDecline: () {
+                  onDecline: () async {
+                    final profileState =
+                        ref.read(driverProfileControllerProvider);
+                    final rideData = ref.read(currentRideRequestProvider);
+                    if (profileState.data != null && rideData != null) {
+                      try {
+                        final bookingType = (rideData['type'] ??
+                                rideData['bookingCategory'] ??
+                                'CAB')
+                            .toString();
+                        await ref.read(driverServiceProvider).rejectRide(
+                              rideData['id'].toString(),
+                              driverId: profileState.data!.id,
+                              bookingType: bookingType,
+                            );
+                        ref
+                            .read(bookingProvider.notifier)
+                            .rejectBooking(rideData['id'].toString());
+                      } catch (e) {
+                        debugPrint("Error rejecting ride: $e");
+                      }
+                    }
                     ref.read(showRequestProvider.notifier).hide();
+                    ref.read(currentRideRequestProvider.notifier).setRide(null);
                   },
                 ),
               ),

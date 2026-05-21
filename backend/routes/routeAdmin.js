@@ -45,6 +45,11 @@ router.delete('/drivers/:driverId', requireStrictAdmin, adminController.deleteDr
 
 // User management
 router.get('/users', requireStrictAdmin, adminController.getAllUsers);
+
+// ✅ NEW — Admin creates user account
+// router.post('/users/create', requireStrictAdmin, adminController.createUser);
+router.post('/users/create', requireStrictAdmin, (req, res) => adminController.createUser(req, res));
+
 router.put('/users/:userId', requireStrictAdmin, adminController.updateUserProfile);
 router.post('/users/:userId/suspend', requireStrictAdmin, (req, res, next) => {
   req.body.status = 'suspended';

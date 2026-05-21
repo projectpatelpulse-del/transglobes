@@ -168,6 +168,82 @@ const getAllUsers = async (req, res) => {
     }
 };
 
+// Create user — Admin creates user account (no self registration)
+const createUser = async (req, res) => {
+    try {
+        const { name, email, mobileNumber, password, role } = req.body;
+
+        // Validate
+        if (!email || !password) {
+            return res.status(400).json({
+                success: false,
+                message: 'Email and password are required.'
+            });
+        }
+
+        if (password.length < 6) {
+            return res.status(400).json({
+                success: false,
+                message: 'Password must be at least 6 characters.'
+            });
+        }
+
+        // Check duplicate
+        const existing = await User.findOne({
+            $or: [
+                { email: email.toLowerCase().trim() },
+                ...(mobileNumber ? [{ mobileNumber }] : [])
+            ]
+        });
+
+        if (existing) {
+            return res.status(400).json({
+                success: false,
+                message: 'User already exists with this email or phone.'
+            });
+        }
+
+        // Create user
+        const user = new User({
+            name:         name || '',
+            email:        email.toLowerCase().trim(),
+            mobileNumber: mobileNumber || undefined,
+            password,
+            role:         role || 'user',
+            status:       'active'
+        });
+
+        await user.save();
+
+        return res.status(201).json({
+            success: true,
+            message: 'User created successfully by admin.',
+            data: {
+                id:           user._id,
+                name:         user.name,
+                email:        user.email,
+                mobileNumber: user.mobileNumber,
+                role:         user.role,
+                status:       user.status
+            }
+        });
+
+    } catch (error) {
+        console.error('[createUser] Error:', error.message);
+        if (error.code === 11000) {
+            return res.status(400).json({
+                success: false,
+                message: 'Email or phone already exists.'
+            });
+        }
+        return res.status(500).json({
+            success: false,
+            message: 'Server error.',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
+    }
+};
+
 // Update user status (block/deactivate/activate)
 const updateUserStatus = async (req, res) => {
     try {
@@ -601,6 +677,7 @@ module.exports = {
     updateDriverStatus,
     warnDriver,
     getAllUsers,
+    createUser,   // ✅ ADD THIS
     updateUserStatus,
     updateUserProfile,
     blacklistUser,
@@ -625,6 +702,7 @@ module.exports = {
     updateBookingStatus,
     getAllReviews,
     getPlatformStats,
+    
     // Shift Management
     createShift: async (req, res) => {
         try {

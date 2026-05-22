@@ -169,15 +169,108 @@ const getAllUsers = async (req, res) => {
 };
 
 // Create user — Admin creates user account (no self registration)
+// const createUser = async (req, res) => {
+//     try {
+//         const { name, email, mobileNumber, password, role } = req.body;
+
+//         // Validate
+//         if (!email || !password) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: 'Email and password are required.'
+//             });
+//         }
+
+//         if (password.length < 6) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: 'Password must be at least 6 characters.'
+//             });
+//         }
+
+//         // Check duplicate
+//         const existing = await User.findOne({
+//             $or: [
+//                 { email: email.toLowerCase().trim() },
+//                 ...(mobileNumber ? [{ mobileNumber }] : [])
+//             ]
+//         });
+
+//         if (existing) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: 'User already exists with this email or phone.'
+//             });
+//         }
+
+//         // Create user
+//         const user = new User({
+//             name:         name || '',
+//             email:        email.toLowerCase().trim(),
+//             mobileNumber: mobileNumber || undefined,
+//             password,
+//             role:         role || 'user',
+//             status:       'active'
+//         });
+
+//         await user.save();
+
+//         return res.status(201).json({
+//             success: true,
+//             message: 'User created successfully by admin.',
+//             data: {
+//                 id:           user._id,
+//                 name:         user.name,
+//                 email:        user.email,
+//                 mobileNumber: user.mobileNumber,
+//                 role:         user.role,
+//                 status:       user.status
+//             }
+//         });
+
+//     } catch (error) {
+//         console.error('[createUser] Error:', error.message);
+//         if (error.code === 11000) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: 'Email or phone already exists.'
+//             });
+//         }
+//         return res.status(500).json({
+//             success: false,
+//             message: 'Server error.',
+//             error: process.env.NODE_ENV === 'development' ? error.message : undefined
+//         });
+//     }
+// };
+
 const createUser = async (req, res) => {
     try {
-        const { name, email, mobileNumber, password, role } = req.body;
+        const {
+            name,
+            email,
+            mobileNumber,
+            password,
+            companyName,
+            address,
+            gstNumber,
+            corporateId,
+            username,
+            status
+        } = req.body;
 
-        // Validate
+        // Validate required fields
         if (!email || !password) {
             return res.status(400).json({
                 success: false,
                 message: 'Email and password are required.'
+            });
+        }
+
+        if (!name) {
+            return res.status(400).json({
+                success: false,
+                message: 'Full name is required.'
             });
         }
 
@@ -188,41 +281,69 @@ const createUser = async (req, res) => {
             });
         }
 
-        // Check duplicate
-        const existing = await User.findOne({
-            $or: [
-                { email: email.toLowerCase().trim() },
-                ...(mobileNumber ? [{ mobileNumber }] : [])
-            ]
+        // Check duplicate email
+        const existingEmail = await User.findOne({
+            email: email.toLowerCase().trim()
         });
-
-        if (existing) {
+        if (existingEmail) {
             return res.status(400).json({
                 success: false,
-                message: 'User already exists with this email or phone.'
+                message: 'User already exists with this email.'
             });
         }
 
-        // Create user
+        // Check duplicate mobile
+        if (mobileNumber) {
+            const existingMobile = await User.findOne({ mobileNumber });
+            if (existingMobile) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'User already exists with this mobile number.'
+                });
+            }
+        }
+
+        // Check duplicate username
+        if (username) {
+            const existingUsername = await User.findOne({ username });
+            if (existingUsername) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Username already taken.'
+                });
+            }
+        }
+
+        // Create corporate user
         const user = new User({
-            name:         name || '',
+            name,
             email:        email.toLowerCase().trim(),
-            mobileNumber: mobileNumber || undefined,
+            mobileNumber: mobileNumber  || undefined,
             password,
-            role:         role || 'user',
-            status:       'active'
+            username:     username      || undefined,
+            companyName:  companyName   || '',
+            address:      address       || '',
+            gstNumber:    gstNumber     || '',
+            corporateId:  corporateId   || '',
+            role:         'corporate',
+            status:       status        || 'active'
         });
 
         await user.save();
 
         return res.status(201).json({
             success: true,
-            message: 'User created successfully by admin.',
+            message: 'Corporate user created successfully.',
             data: {
                 id:           user._id,
                 name:         user.name,
                 email:        user.email,
                 mobileNumber: user.mobileNumber,
+                username:     user.username,
+                companyName:  user.companyName,
+                address:      user.address,
+                gstNumber:    user.gstNumber,
+                corporateId:  user.corporateId,
                 role:         user.role,
                 status:       user.status
             }
@@ -233,13 +354,13 @@ const createUser = async (req, res) => {
         if (error.code === 11000) {
             return res.status(400).json({
                 success: false,
-                message: 'Email or phone already exists.'
+                message: 'Email, mobile or username already exists.'
             });
         }
         return res.status(500).json({
             success: false,
             message: 'Server error.',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+            error: error.message
         });
     }
 };

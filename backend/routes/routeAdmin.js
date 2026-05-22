@@ -10,6 +10,7 @@ const notificationController = require('../controllers/notificationController');
 const Corporate = require('../models/Corporate');
 const { verifyAdminToken, requireSupervisorRole, requireStrictAdmin } = require('../middlewares/authMiddlewareAdmin');
 const upload = require('../middlewares/uploadMiddleware');
+const vehicleController = require('../controllers/vehicleController'); // add this for vechile management
 
 // Unprotected routes
 router.post('/login', adminSignupController.login);
@@ -77,6 +78,19 @@ router.get('/reviews', requireStrictAdmin, adminController.getAllReviews);
 router.get('/vehicles', requireStrictAdmin, adminController.getAllVehicles);
 router.post('/vehicles', requireStrictAdmin, adminController.createVehicle);
 router.put('/vehicles/:vehicleId/status', requireStrictAdmin, adminController.updateVehicleStatus);
+
+// Add this new Route in Vechile management after updation
+router.post('/vehicles/add',              requireStrictAdmin, vehicleController.addVehicle);
+router.get('/vehicles/list',             requireStrictAdmin, vehicleController.getAllVehicles);
+router.get('/vehicles/:id',              requireStrictAdmin, vehicleController.getVehicleById);
+router.put('/vehicles/:id',              requireStrictAdmin, vehicleController.updateVehicle);
+router.delete('/vehicles/:id',           requireStrictAdmin, vehicleController.deleteVehicle);
+router.put('/vehicles/:id/toggle',       requireStrictAdmin, vehicleController.toggleVehicle);
+router.put('/vehicles/:id/status',       requireStrictAdmin, vehicleController.updateVehicleStatus);
+router.post('/vehicles/:id/assign-route',requireStrictAdmin, vehicleController.assignRoute);
+router.put('/vehicles/:id/pricing',      requireStrictAdmin, vehicleController.updatePricing);
+router.get('/vehicles/:id/bookings',     requireStrictAdmin, vehicleController.getVehicleBookings);
+
 
 // Service Categories
 router.post('/categories', requireStrictAdmin, adminController.createServiceCategory);

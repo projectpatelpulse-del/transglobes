@@ -22,6 +22,10 @@ router.post('/fcm-token', userController.updateFCMToken);
 // User calls this after driver accepts to see driver info
 router.get('/booking/:bookingId/driver-details', verifyToken, userController.getDriverDetailsForUser);
 
+
+// REGISTER
+router.post('/auth/register', userController.register);  //add this registration Route
+
 // ─── User Auth ────────────────────────────────────────────────────────────────
 // POST /api/user/auth/login → User logs in with email + password //add this line
 router.post('/auth/login', userController.login);

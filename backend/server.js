@@ -104,6 +104,7 @@ const authRoutes = require("./routes/authRoutes");
 const shuttleRoutes = require("./routes/shuttleRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const supervisorApiRoutes = require("./routes/supervisorRoutes");
+const transglobeRoutes = require("./routes/transglobeRoutes"); // ✅ ADD
 const ratingController = require("./controllers/ratingController");
 const { verifyToken } = require("./middlewares/authMiddleware");
 const { updateBilling } = require("./controllers/logisticsBookingController");
@@ -144,6 +145,8 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/shuttle", shuttleRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/supervisor", supervisorApiRoutes);
+app.use("/api/transglobe", transglobeRoutes); // ✅ ADD
+
 app.post("/api/ratings", verifyToken, ratingController.submitRating);
 app.get("/api/ratings/booking/:bookingId", ratingController.getBookingRatings);
 app.get("/api/ratings/driver/:driverId", ratingController.getDriverRatings);

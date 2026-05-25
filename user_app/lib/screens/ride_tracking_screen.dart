@@ -121,8 +121,60 @@ bool _isSheetOpen = true;
       }
       _driverDetailsLoaded = _driver['name']?.toString() != 'Driver' ||
           (_driver['phone']?.toString().isNotEmpty ?? false);
+      _updateDisplayedOtp();
     });
     _applyDriverLocation(source);
+  }
+
+  void _updateDisplayedOtp() {
+    String resolvedOtp = '----';
+
+    if (['accepted', 'on_the_way', 'arrived'].contains(_rawStatus)) {
+      if (_segments.isNotEmpty) {
+        final activeSegIndex = _segments.indexWhere((s) => s.status != 'completed');
+        if (activeSegIndex != -1) {
+          resolvedOtp = _segments[activeSegIndex].otp ?? widget.otp ?? '----';
+        } else {
+          resolvedOtp = widget.otp ?? '----';
+        }
+      } else {
+        resolvedOtp = widget.otp ?? '----';
+      }
+    } else if (['ongoing', 'in_transit'].contains(_rawStatus)) {
+      final isLogisticsOrShuttle = _segments.isNotEmpty ||
+          widget.vehicle['name']?.toString().toLowerCase().contains('shuttle') == true ||
+          widget.vehicle['name']?.toString().toLowerCase().contains('truck') == true ||
+          widget.vehicle['name']?.toString().toLowerCase().contains('cargo') == true;
+
+      if (isLogisticsOrShuttle) {
+        resolvedOtp = widget.otp ?? '----';
+      }
+    }
+
+    if (resolvedOtp == '----' && _driver['otp'] != null && _driver['otp'] != '----') {
+      if (['accepted', 'on_the_way', 'arrived'].contains(_rawStatus)) {
+        resolvedOtp = _driver['otp']!;
+      }
+    }
+
+    _driver['otp'] = resolvedOtp;
+  }
+
+  bool get _shouldShowOtp {
+    if (_driver['otp'] == '----' || _driver['otp'].toString().isEmpty) {
+      return false;
+    }
+    if (['accepted', 'on_the_way', 'arrived'].contains(_rawStatus)) {
+      return true;
+    }
+    if (['ongoing', 'in_transit'].contains(_rawStatus)) {
+      final isLogisticsOrShuttle = _segments.isNotEmpty ||
+          widget.vehicle['name']?.toString().toLowerCase().contains('shuttle') == true ||
+          widget.vehicle['name']?.toString().toLowerCase().contains('truck') == true ||
+          widget.vehicle['name']?.toString().toLowerCase().contains('cargo') == true;
+      return isLogisticsOrShuttle;
+    }
+    return false;
   }
 
   void _applyDriverLocation(Map<String, dynamic> source) {
@@ -232,21 +284,13 @@ bool _isSheetOpen = true;
               if (data['driver'] != null && data['driver'] is Map) {
                 _applyDriverFromMap(Map<String, dynamic>.from(data['driver']));
               }
-              if (data['otp'] != null) {
-                _driver['otp'] = data['otp'].toString();
-              }
               if (data['paymentStatus'] != null) {
                 _paymentStatus = data['paymentStatus'].toString();
               }
-              // Update OTP visibility based on raw status
-              if (['accepted', 'on_the_way', 'arrived'].contains(_rawStatus)) {
-                _driver['otp'] = widget.otp ?? '----';
-              } else {
-                _driver['otp'] = '----'; 
-              }
+              _updateDisplayedOtp();
             });
 
-            if (_rawStatus == 'completed' && !_hasNavigatedToRating) {
+            if ((_rawStatus == 'completed' || _rawStatus == 'delivered') && !_hasNavigatedToRating) {
                _hasNavigatedToRating = true;
                Navigator.pushReplacement(
                 context,
@@ -292,6 +336,7 @@ bool _isSheetOpen = true;
            final List segmentsList = data['segments'] ?? [];
            setState(() {
               _segments = segmentsList.map((s) => LogisticsSegment.fromJson(s)).toList();
+              _updateDisplayedOtp();
            });
         }
       });
@@ -314,11 +359,29 @@ bool _isSheetOpen = true;
             fare: booking is Map ? booking['fare'] : null,
           );
         }
-        if (booking is Map && booking['status'] != null) {
-          setState(() {
-            _rawStatus = booking['status'].toString().toLowerCase();
-            _rideStatus = _mapStatusLabel(_rawStatus);
-          });
+        if (booking is Map) {
+          if (booking['status'] != null) {
+            final newStatus = booking['status'].toString().toLowerCase();
+            setState(() {
+              _rawStatus = newStatus;
+              _rideStatus = _mapStatusLabel(_rawStatus);
+              _updateDisplayedOtp();
+            });
+            if ((_rawStatus == 'completed' || _rawStatus == 'delivered') && !_hasNavigatedToRating) {
+               _hasNavigatedToRating = true;
+               Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => RatingScreen(driver: _driver, bookingId: widget.rideId),
+                ),
+              );
+            }
+          }
+          if (booking['paymentStatus'] != null) {
+            setState(() {
+              _paymentStatus = booking['paymentStatus'].toString().toLowerCase();
+            });
+          }
         }
       } else if (!_driverDetailsLoaded && widget.driverData != null) {
         _applyDriverFromMap(Map<String, dynamic>.from(widget.driverData!));
@@ -336,7 +399,21 @@ bool _isSheetOpen = true;
             if (rawDriver is Map) ...Map<String, dynamic>.from(rawDriver),
           });
         }
-        setState(() => _segments = ride.segments);
+        setState(() {
+          _segments = ride.segments;
+          _rawStatus = ride.status.toLowerCase();
+          _rideStatus = _mapStatusLabel(_rawStatus);
+          _updateDisplayedOtp();
+        });
+        if ((_rawStatus == 'completed' || _rawStatus == 'delivered') && !_hasNavigatedToRating) {
+           _hasNavigatedToRating = true;
+           Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => RatingScreen(driver: _driver, bookingId: widget.rideId),
+            ),
+          );
+        }
       }
     } catch (e) {
       debugPrint('Error fetching ride/driver details: $e');
@@ -1052,57 +1129,61 @@ DraggableScrollableSheet(
 
                 const SizedBox(height: 16),
                 
-                if (['accepted', 'on_the_way', 'arrived'].contains(_rawStatus))
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(top: 16),
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  decoration: BoxDecoration(
-                    color: context.theme.primaryColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: context.theme.primaryColor.withValues(alpha: 0.3), width: 1.5),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        "SHARE OTP TO START RIDE",
-                        style: TextStyle(
-                          color: context.theme.primaryColor.withValues(alpha: 0.7),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ..._driver['otp'].toString().split('').map((char) => Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: context.theme.primaryColor.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              char,
-                              style: TextStyle(
-                                color: context.colors.textPrimary,
-                                fontSize: 36,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          )),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        "Ask the driver to enter this code",
-                        style: TextStyle(color: Colors.grey, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
+                 if (_shouldShowOtp)
+                 Container(
+                   width: double.infinity,
+                   margin: const EdgeInsets.only(top: 16),
+                   padding: const EdgeInsets.symmetric(vertical: 20),
+                   decoration: BoxDecoration(
+                     color: context.theme.primaryColor.withValues(alpha: 0.1),
+                     borderRadius: BorderRadius.circular(20),
+                     border: Border.all(color: context.theme.primaryColor.withValues(alpha: 0.3), width: 1.5),
+                   ),
+                   child: Column(
+                     children: [
+                       Text(
+                         ['ongoing', 'in_transit'].contains(_rawStatus)
+                             ? "SHARE OTP TO COMPLETE DELIVERY"
+                             : "SHARE OTP TO START RIDE",
+                         style: TextStyle(
+                           color: context.theme.primaryColor.withValues(alpha: 0.7),
+                           fontSize: 11,
+                           fontWeight: FontWeight.w900,
+                           letterSpacing: 1.5,
+                         ),
+                       ),
+                       const SizedBox(height: 12),
+                       Row(
+                         mainAxisAlignment: MainAxisAlignment.center,
+                         children: [
+                           ..._driver['otp'].toString().split('').map((char) => Container(
+                             margin: const EdgeInsets.symmetric(horizontal: 6),
+                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                             decoration: BoxDecoration(
+                               color: context.theme.primaryColor.withValues(alpha: 0.1),
+                               borderRadius: BorderRadius.circular(12),
+                             ),
+                             child: Text(
+                               char,
+                               style: TextStyle(
+                                 color: context.colors.textPrimary,
+                                 fontSize: 36,
+                                 fontWeight: FontWeight.w900,
+                               ),
+                             ),
+                           )),
+                         ],
+                       ),
+                       const SizedBox(height: 12),
+                       Text(
+                         ['ongoing', 'in_transit'].contains(_rawStatus)
+                             ? "Ask the delivery driver to enter this code"
+                             : "Ask the driver to enter this code",
+                         style: const TextStyle(color: Colors.grey, fontSize: 12),
+                       ),
+                     ],
+                   ),
+                 ),
 
                 const Divider(height: 48),
                 Row(
@@ -1183,7 +1264,7 @@ DraggableScrollableSheet(
                       try {
                         await ref.read(rideServiceProvider).updateRideStatus(widget.rideId, _rawStatus); 
                         // In a real app we'd call the payRide API
-                        await ref.read(apiServiceProvider).put('/api/ride/rides/${widget.rideId}/pay', {});
+                        await ref.read(apiServiceProvider).put('/ride/rides/${widget.rideId}/pay', {});
                         if (mounted) {
                           setState(() {
                             _paymentStatus = 'paid';

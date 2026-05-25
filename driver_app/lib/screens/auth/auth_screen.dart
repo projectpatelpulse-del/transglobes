@@ -6,6 +6,7 @@ import '../../core/app_router.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/driver_service.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -28,6 +29,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   bool _isFacebookLoading = false;
   String? _errorMessage;
 
+  void _clearFormFields() {
+    _emailController.clear();
+    _passwordController.clear();
+    _nameController.clear();
+    _aadharController.clear();
+    _panController.clear();
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -41,13 +50,26 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   bool _isValid() {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
-    if (!_isValidEmail(email) || password.length < 6) return false;
+    
+    final emailValid = _isValidEmail(email);
+    final passwordValid = password.length >= 6;
+    
+    if (!emailValid || !passwordValid) {
+      debugPrint("Validation debug - Email valid: $emailValid ('$email'), Password valid: $passwordValid (length: ${password.length})");
+      return false;
+    }
 
     if (!_isLogin) {
       final name = _nameController.text.trim();
       final aadhar = _aadharController.text.trim();
       final pan = _panController.text.trim();
-      if (name.isEmpty || !_isValidAadhar(aadhar) || !_isValidPan(pan)) {
+      
+      final nameValid = name.isNotEmpty;
+      final aadharValid = _isValidAadhar(aadhar);
+      final panValid = _isValidPan(pan);
+      
+      if (!nameValid || !aadharValid || !panValid) {
+        debugPrint("Validation debug - Name valid: $nameValid ('$name'), Aadhar valid: $aadharValid ('$aadhar'), PAN valid: $panValid ('$pan')");
         return false;
       }
     }
@@ -124,6 +146,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       }
 
       if (success && mounted) {
+        // Clear cached profile data for the previous user before reading onboarding state
+        ref.invalidate(driverProfileProvider);
+        ref.invalidate(isOnboardingCompleteProvider);
+
         final authService = ref.read(authServiceProvider);
         final token = await authService.getIdToken();
         final user = authService.currentUser;
@@ -171,6 +197,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       if (mounted) {
         final user = userCredential.user;
         if (user != null) {
+          // Clear cached profile data for the previous user before reading onboarding state
+          ref.invalidate(driverProfileProvider);
+          ref.invalidate(isOnboardingCompleteProvider);
+
           // Save Google user to backend database
           final isComplete = await dbService.saveDriverToBackend(user, token);
 
@@ -219,6 +249,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       if (mounted) {
         final user = userCredential.user;
         if (user != null) {
+          // Clear cached profile data for the previous user before reading onboarding state
+          ref.invalidate(driverProfileProvider);
+          ref.invalidate(isOnboardingCompleteProvider);
+
           // Save Facebook user to backend database
           final isComplete = await dbService.saveDriverToBackend(user, token);
 
@@ -363,6 +397,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                     'Login',
                                     _isLogin,
                                     () => setState(() {
+                                          _clearFormFields();
                                           _isLogin = true;
                                           _showEmailForm = false;
                                         })),
@@ -370,6 +405,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                     'Sign Up',
                                     !_isLogin,
                                     () => setState(() {
+                                          _clearFormFields();
                                           _isLogin = false;
                                           _showEmailForm = false;
                                         })),
@@ -454,9 +490,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                   width: double.infinity,
                                   height: 56,
                                   child: ElevatedButton(
-                                    onPressed: _isLoading || !_isValid()
-                                        ? null
-                                        : _submit,
+                                    onPressed: _isLoading
+                                        ? () {}
+                                        : (!_isValid() ? null : _submit),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppTheme.neonGreen,
                                       foregroundColor: AppTheme.darkBg,
@@ -581,9 +617,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                   width: double.infinity,
                                   height: 56,
                                   child: ElevatedButton(
-                                    onPressed: _isLoading || !_isValid()
-                                        ? null
-                                        : _submit,
+                                    onPressed: _isLoading
+                                        ? () {}
+                                        : (!_isValid() ? null : _submit),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppTheme.neonGreen,
                                       foregroundColor: AppTheme.darkBg,

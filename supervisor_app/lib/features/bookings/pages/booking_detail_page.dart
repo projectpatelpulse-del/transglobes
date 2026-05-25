@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'dart:math';
+import 'package:dio/dio.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/supervisor_data_provider.dart';
 import '../../../shared/widgets/responsive_layout.dart';
+import '../../../core/network/api_config.dart';
 
 class BookingDetailPage extends StatefulWidget {
   final Map<String, dynamic> booking;
@@ -17,6 +20,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   late String _selectedMode;
   int _helperCount = 0;
   List<Map<String, dynamic>> _segments = [];
+  final List<String> _modes = ['Truck', 'Mini Truck', 'Pickup', 'Train', 'Bike'];
   
   final _basePriceController = TextEditingController();
   final _helperPriceController = TextEditingController();
@@ -25,10 +29,190 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   final _handlingController = TextEditingController();
   final _discountController = TextEditingController();
 
+
+
+  double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
+    var p = 0.017453292519943295;
+    var c = cos;
+    var a = 0.5 - c((lat2 - lat1) * p)/2 + 
+          c(lat1 * p) * c(lat2 * p) * 
+          (1 - c((lon2 - lon1) * p))/2;
+    return 12742 * asin(sqrt(a)); // 2 * R; R = 6371 km
+  }
+
+  Future<void> _geocodeSegmentPoint(int index, bool isFrom) async {
+    final segment = _segments[index];
+    final address = isFrom 
+        ? (segment['fromCtrl'] as TextEditingController).text 
+        : (segment['toCtrl'] as TextEditingController).text;
+
+    if (address.trim().isEmpty) return;
+
+    try {
+      final dio = Dio();
+      const apiKey = 'AIzaSyCbVH78oWzBH1IpoiKsKoP80A14jXt8CBc';
+      double? lat;
+      double? lng;
+
+      // 1. Try Autocomplete API to find place predictions (same as user_app)
+      try {
+        final autocompleteRes = await dio.get(
+          '${ApiConfig.baseUrl}/maps/autocomplete',
+          queryParameters: {
+            'input': address,
+            'key': apiKey,
+            'components': 'country:in',
+          },
+        );
+
+        if (autocompleteRes.data != null && autocompleteRes.data['predictions'] != null) {
+          final predictions = autocompleteRes.data['predictions'] as List;
+          if (predictions.isNotEmpty) {
+            final placeId = predictions.first['place_id'] as String?;
+            if (placeId != null) {
+              // 2. Fetch place details to retrieve geometry coordinates
+              final detailsRes = await dio.get(
+                '${ApiConfig.baseUrl}/maps/details',
+                queryParameters: {
+                  'place_id': placeId,
+                  'key': apiKey,
+                  'fields': 'geometry',
+                },
+              );
+
+              if (detailsRes.data != null && detailsRes.data['result'] != null) {
+                final loc = detailsRes.data['result']['geometry']?['location'];
+                if (loc != null) {
+                  lat = (loc['lat'] as num).toDouble();
+                  lng = (loc['lng'] as num).toDouble();
+                }
+              }
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint("Autocomplete/Details failed, falling back to Geocode: $e");
+      }
+
+      // 3. Fallback to Geocode API if Autocomplete/Details didn't resolve coordinates
+      if (lat == null || lng == null) {
+        final geocodeRes = await dio.get(
+          '${ApiConfig.baseUrl}/maps/geocode',
+          queryParameters: {
+            'address': address,
+            'key': apiKey,
+          },
+        );
+
+        final hasStatusOk = geocodeRes.data['status'] == 'OK';
+        final hasSuccess = geocodeRes.data['success'] == true;
+
+        if (hasStatusOk || hasSuccess) {
+          final loc = geocodeRes.data['results']?[0]?['geometry']?['location'];
+          if (loc != null) {
+            lat = (loc['lat'] as num).toDouble();
+            lng = (loc['lng'] as num).toDouble();
+          }
+        } else {
+          throw Exception(geocodeRes.data['error_message'] ?? geocodeRes.data['message'] ?? "Geocode failed");
+        }
+      }
+
+      if (lat != null && lng != null) {
+        setState(() {
+          if (isFrom) {
+            segment['fromLat'] = lat;
+            segment['fromLng'] = lng;
+          } else {
+            segment['toLat'] = lat;
+            segment['toLng'] = lng;
+          }
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Resolved: ${isFrom ? "From" : "To"} location coordinates found.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        _updateSegmentRouteAndDistance(index);
+        setState(() {});
+      } else {
+        throw Exception("Could not resolve address coordinates.");
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to resolve address: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _updateSegmentRouteAndDistance(int index) async {
+    if (index >= _segments.length) return;
+    final segment = _segments[index];
+    final fromLat = segment['fromLat'] as double? ?? 0.0;
+    final fromLng = segment['fromLng'] as double? ?? 0.0;
+    final toLat = segment['toLat'] as double? ?? 0.0;
+    final toLng = segment['toLng'] as double? ?? 0.0;
+
+    if (fromLat == 0.0 || fromLng == 0.0 || toLat == 0.0 || toLng == 0.0) return;
+
+    final mode = segment['mode'] as String? ?? 'Road';
+
+    if (mode == 'Road') {
+      try {
+        final dio = Dio();
+        final response = await dio.get(
+          'https://router.project-osrm.org/route/v1/driving/$fromLng,$fromLat;$toLng,$toLat?overview=full&geometries=geojson',
+        );
+
+        if (response.statusCode == 200) {
+          final data = response.data;
+          final route = data['routes']?[0];
+          if (route != null) {
+            final distance = (route['distance'] as num).toDouble() / 1000.0;
+
+            setState(() {
+              segment['distanceKm'] = distance;
+              final suggestedPrice = (distance * 40).round();
+              segment['price'] = suggestedPrice.toString();
+            });
+            return;
+          }
+        }
+      } catch (e) {
+        print('OSRM route lookup failed, using straight-line fallback: $e');
+      }
+    }
+
+    final distance = _calculateDistance(fromLat, fromLng, toLat, toLng);
+    setState(() {
+      segment['distanceKm'] = distance;
+      final rate = (mode == 'Air' || mode == 'Flight') ? 120 : (mode == 'Rail' || mode == 'Train') ? 50 : 40;
+      final suggestedPrice = (distance * rate).round();
+      segment['price'] = suggestedPrice.toString();
+    });
+  }
+
+
+
   @override
   void initState() {
     super.initState();
-    _selectedMode = widget.booking['vehicleType'] ?? 'Truck';
+    final dbMode = widget.booking['vehicleType'] ?? 'Truck';
+    final capitalized = dbMode.isNotEmpty 
+        ? dbMode[0].toUpperCase() + dbMode.substring(1).toLowerCase() 
+        : 'Truck';
+
+    if (!_modes.any((m) => m.toLowerCase() == dbMode.toLowerCase())) {
+      _modes.add(capitalized);
+    }
+
+    _selectedMode = _modes.firstWhere((m) => m.toLowerCase() == dbMode.toLowerCase(), orElse: () => capitalized);
     _helperCount = widget.booking['helpers'] ?? 0;
     
     // Pricing Initial values
@@ -41,8 +225,36 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
 
     // Mock segments if any (or from booking data)
     if (widget.booking['roadmap'] != null && widget.booking['roadmap']['segments'] != null) {
-        _segments = List<Map<String, dynamic>>.from(widget.booking['roadmap']['segments']);
+        final rawSegs = List<Map<String, dynamic>>.from(widget.booking['roadmap']['segments']);
+        for (var rs in rawSegs) {
+          final fromAddr = rs['start']?['address'] ?? rs['from'] ?? '';
+          final toAddr = rs['end']?['address'] ?? rs['to'] ?? '';
+          final fromLat = (rs['start']?['lat'] as num?)?.toDouble() ?? (rs['fromLat'] as num?)?.toDouble() ?? 0.0;
+          final fromLng = (rs['start']?['lng'] as num?)?.toDouble() ?? (rs['fromLng'] as num?)?.toDouble() ?? 0.0;
+          final toLat = (rs['end']?['lat'] as num?)?.toDouble() ?? (rs['toLat'] as num?)?.toDouble() ?? 0.0;
+          final toLng = (rs['end']?['lng'] as num?)?.toDouble() ?? (rs['toLng'] as num?)?.toDouble() ?? 0.0;
+
+          _segments.add({
+            'fromCtrl': TextEditingController(text: fromAddr),
+            'toCtrl': TextEditingController(text: toAddr),
+            'mode': rs['mode'] ?? 'Road',
+            'date': rs['date'] ?? rs['estimatedDate'] ?? '',
+            'time': rs['time'] ?? rs['estimatedTime'] ?? '',
+            'price': (rs['price'] ?? 0).toString(),
+            'fromLat': fromLat,
+            'fromLng': fromLng,
+            'toLat': toLat,
+            'toLng': toLng,
+            'distanceKm': (rs['distanceKm'] as num?)?.toDouble() ?? 0.0,
+          });
+        }
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (int i = 0; i < _segments.length; i++) {
+        _updateSegmentRouteAndDistance(i);
+      }
+    });
   }
 
   double get _totalPrice {
@@ -153,7 +365,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
             DropdownButtonFormField<String>(
               value: _selectedMode,
               decoration: const InputDecoration(labelText: 'Transport Mode', prefixIcon: Icon(LucideIcons.truck, size: 20)),
-              items: ['Truck', 'Mini Truck', 'Pickup', 'Train', 'Bike'].map((String mode) {
+              items: _modes.map((String mode) {
                 return DropdownMenuItem(value: mode, child: Text(mode));
               }).toList(),
               onChanged: (val) => setState(() => _selectedMode = val!),
@@ -253,10 +465,22 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: AppTheme.electricBlue.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
-                child: Text('Segment ${String.fromCharCode(65 + index)} → ${String.fromCharCode(66 + index)}', style: const TextStyle(color: AppTheme.electricBlue, fontSize: 10, fontWeight: FontWeight.bold)),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: AppTheme.electricBlue.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                    child: Text('Segment ${String.fromCharCode(65 + index)} → ${String.fromCharCode(66 + index)}', style: const TextStyle(color: AppTheme.electricBlue, fontSize: 10, fontWeight: FontWeight.bold)),
+                  ),
+                  if (segment['distanceKm'] != null && (segment['distanceKm'] as double) > 0.0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                      child: Text('${(segment['distanceKm'] as double).toStringAsFixed(1)} km', style: const TextStyle(color: Colors.green, fontSize: 10, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ],
               ),
               Row(
                 children: [
@@ -267,15 +491,38 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
             ],
           ),
           const SizedBox(height: 12),
-          _buildSegmentField('From Location (A)', (val) => segment['from'] = val, initial: segment['from']),
+          TextFormField(
+            controller: segment['fromCtrl'] as TextEditingController,
+            decoration: InputDecoration(
+              labelText: 'From Location (${String.fromCharCode(65 + index)})',
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              suffixIcon: IconButton(
+                icon: const Icon(LucideIcons.search, size: 18, color: AppTheme.electricBlue),
+                onPressed: () => _geocodeSegmentPoint(index, true),
+              ),
+            ),
+          ),
           const SizedBox(height: 12),
-          _buildSegmentField('To Location (B)', (val) => segment['to'] = val, initial: segment['to']),
+          TextFormField(
+            controller: segment['toCtrl'] as TextEditingController,
+            decoration: InputDecoration(
+              labelText: 'To Location (${String.fromCharCode(66 + index)})',
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              suffixIcon: IconButton(
+                icon: const Icon(LucideIcons.search, size: 18, color: AppTheme.electricBlue),
+                onPressed: () => _geocodeSegmentPoint(index, false),
+              ),
+            ),
+          ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: segment['mode'] ?? 'Road',
             decoration: const InputDecoration(labelText: 'Mode', contentPadding: EdgeInsets.symmetric(horizontal: 12)),
             items: ['Road', 'Rail', 'Air'].map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
-            onChanged: (val) => setState(() => segment['mode'] = val),
+            onChanged: (val) {
+              setState(() => segment['mode'] = val);
+              _updateSegmentRouteAndDistance(index);
+            },
           ),
           const SizedBox(height: 12),
           Row(
@@ -373,12 +620,17 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   void _addSegment() {
     setState(() {
       _segments.add({
-        'from': '',
-        'to': '',
+        'fromCtrl': TextEditingController(),
+        'toCtrl': TextEditingController(),
         'mode': 'Road',
-        'date': '2026-04-15',
-        'time': '10:00',
+        'date': '2026-05-20',
+        'time': '12:00',
         'price': '0',
+        'fromLat': 0.0,
+        'fromLng': 0.0,
+        'toLat': 0.0,
+        'toLng': 0.0,
+        'distanceKm': 0.0,
       });
     });
   }
@@ -398,8 +650,28 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
 
   void _handleSaveRoadmap() async {
     final data = Provider.of<SupervisorDataProvider>(context, listen: false);
+    final segmentsData = _segments.map((s) => {
+      'start': {
+        'address': (s['fromCtrl'] as TextEditingController).text,
+        'lat': s['fromLat'] ?? 0.0,
+        'lng': s['fromLng'] ?? 0.0,
+      },
+      'end': {
+        'address': (s['toCtrl'] as TextEditingController).text,
+        'lat': s['toLat'] ?? 0.0,
+        'lng': s['toLng'] ?? 0.0,
+      },
+      'from': (s['fromCtrl'] as TextEditingController).text,
+      'to': (s['toCtrl'] as TextEditingController).text,
+      'mode': s['mode'],
+      'distanceKm': s['distanceKm'] ?? 0.0,
+      'date': s['date'],
+      'time': s['time'],
+      'price': double.tryParse(s['price']?.toString() ?? '0') ?? 0,
+    }).toList();
+
     final success = await data.updateBooking(widget.booking['_id'], {
-      'roadmap': {'segments': _segments},
+      'roadmap': {'segments': segmentsData},
     });
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Roadmap saved successfully!')));

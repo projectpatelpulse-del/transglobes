@@ -210,7 +210,12 @@ class DatabaseService {
       final response = await _apiClient.get('/driver/profile');
       if (response.statusCode == 200) {
         final data = response.data;
-        return DriverModel.fromJson(data['driver']);
+        if (data is! Map<String, dynamic>) return null;
+
+        final dynamic driverData = data['driver'] ?? data['data'] ?? data;
+        if (driverData is Map<String, dynamic>) {
+          return DriverModel.fromJson(driverData);
+        }
       }
       return null;
     } catch (e) {

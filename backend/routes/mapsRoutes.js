@@ -20,25 +20,143 @@ const proxyRequest = (url, res) => {
     });
 };
 
-router.get('/autocomplete', (req, res) => {
+const placesNewRequest = ({ method, path, apiKey, body, fieldMask }) =>
+    new Promise((resolve, reject) => {
+        const payload = body ? JSON.stringify(body) : null;
+        const headers = {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': apiKey,
+        };
+        if (fieldMask) headers['X-Goog-FieldMask'] = fieldMask;
+        if (payload) headers['Content-Length'] = Buffer.byteLength(payload);
+
+        const options = {
+            hostname: 'places.googleapis.com',
+            path: `/v1/${path}`,
+            method,
+            headers,
+        };
+
+        const req = https.request(options, (apiRes) => {
+            let data = '';
+            apiRes.on('data', (chunk) => {
+                data += chunk;
+            });
+            apiRes.on('end', () => {
+                try {
+                    const parsed = JSON.parse(data || '{}');
+                    if (apiRes.statusCode >= 400) {
+                        const err = new Error(
+                            parsed.error?.message ||
+                                parsed.message ||
+                                `Places API error (${apiRes.statusCode})`
+                        );
+                        err.details = parsed;
+                        err.statusCode = apiRes.statusCode;
+                        return reject(err);
+                    }
+                    resolve(parsed);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+
+        req.on('error', reject);
+        if (payload) req.write(payload);
+        req.end();
+    });
+
+const parseCountryCodes = (components) => {
+    if (!components) return undefined;
+    const match = String(components).match(/country:([a-z]{2})/i);
+    return match ? [match[1].toLowerCase()] : undefined;
+};
+
+const toLegacyAutocomplete = (data) => {
+    const predictions = (data.suggestions || [])
+        .filter((s) => s.placePrediction)
+        .map((s) => {
+            const p = s.placePrediction;
+            const description = p.text?.text || '';
+            const mainText =
+                p.structuredFormat?.mainText?.text ||
+                description.split(',')[0] ||
+                description;
+            return {
+                description,
+                place_id: p.placeId,
+                structured_formatting: {
+                    main_text: mainText,
+                    secondary_text: p.structuredFormat?.secondaryText?.text || '',
+                },
+            };
+        });
+
+    return { predictions, status: 'OK' };
+};
+
+const toLegacyDetails = (data) => ({
+    result: {
+        geometry: {
+            location: {
+                lat: data.location?.latitude,
+                lng: data.location?.longitude,
+            },
+        },
+        formatted_address: data.formattedAddress || data.displayName?.text || '',
+    },
+    status: 'OK',
+});
+
+// Places API (New) — legacy-shaped response for mobile/web clients
+router.get('/autocomplete', async (req, res) => {
     const { input, key, components } = req.query;
     if (!input || !key) return res.status(400).json({ error: 'Missing input or key' });
 
-    // Construct Google Maps URL
-    let url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&key=${key}`;
-    if (components) url += `&components=${components}`;
+    const body = { input: String(input) };
+    const regionCodes = parseCountryCodes(components);
+    if (regionCodes) body.includedRegionCodes = regionCodes;
 
-    proxyRequest(url, res);
+    try {
+        const data = await placesNewRequest({
+            method: 'POST',
+            path: 'places:autocomplete',
+            apiKey: key,
+            body,
+            fieldMask:
+                'suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat',
+        });
+        return res.status(200).json(toLegacyAutocomplete(data));
+    } catch (err) {
+        return res.status(200).json({
+            predictions: [],
+            status: 'REQUEST_DENIED',
+            error_message: err.message,
+        });
+    }
 });
 
-router.get('/details', (req, res) => {
-    const { place_id, key, fields } = req.query;
+router.get('/details', async (req, res) => {
+    const { place_id, key } = req.query;
     if (!place_id || !key) return res.status(400).json({ error: 'Missing place_id or key' });
 
-    let url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${place_id}&key=${key}`;
-    if (fields) url += `&fields=${fields}`;
+    const placeId = String(place_id).replace(/^places\//, '');
 
-    proxyRequest(url, res);
+    try {
+        const data = await placesNewRequest({
+            method: 'GET',
+            path: `places/${encodeURIComponent(placeId)}`,
+            apiKey: key,
+            fieldMask: 'location,formattedAddress,displayName',
+        });
+        return res.status(200).json(toLegacyDetails(data));
+    } catch (err) {
+        return res.status(200).json({
+            status: 'REQUEST_DENIED',
+            error_message: err.message,
+        });
+    }
 });
 
 router.get('/geocode', (req, res) => {
@@ -48,10 +166,8 @@ router.get('/geocode', (req, res) => {
 
     let url;
     if (address) {
-        // Forward geocoding (address -> coordinates)
         url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${key}`;
     } else {
-        // Reverse geocoding (coordinates -> address)
         url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latlng}&key=${key}`;
     }
     proxyRequest(url, res);
@@ -59,14 +175,14 @@ router.get('/geocode', (req, res) => {
 
 router.get('/directions', (req, res) => {
     const { origin, destination, key } = req.query;
-    if (!origin || !destination || !key) return res.status(400).json({ error: 'Missing origin, destination, or key' });
+    if (!origin || !destination || !key) {
+        return res.status(400).json({ error: 'Missing origin, destination, or key' });
+    }
 
     const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&key=${key}`;
     proxyRequest(url, res);
 });
 
-// ─── GET /api/maps/eta ────────────────────────────────────
-// Returns distance, duration, and ETA for origin→destination
 router.get('/eta', (req, res) => {
     const { origin, destination, key } = req.query;
     if (!origin || !destination || !key) {
@@ -77,7 +193,9 @@ router.get('/eta', (req, res) => {
 
     https.get(url, (apiRes) => {
         let data = '';
-        apiRes.on('data', (chunk) => { data += chunk; });
+        apiRes.on('data', (chunk) => {
+            data += chunk;
+        });
         apiRes.on('end', () => {
             try {
                 const parsed = JSON.parse(data);
@@ -102,21 +220,19 @@ router.get('/eta', (req, res) => {
     }).on('error', (err) => res.status(500).json({ error: err.message }));
 });
 
-// ─── GET /api/maps/route-optimize ─────────────────────────
-// Optimized waypoint route for multi-segment logistics
 router.get('/route-optimize', (req, res) => {
-    const { origin, destination, waypoints, key } = req.query;
+    const { origin, destination, key } = req.query;
     if (!origin || !destination || !key) {
         return res.status(400).json({ error: 'Missing origin, destination, or key' });
     }
 
     let url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&optimize:true&key=${key}`;
+    const { waypoints } = req.query;
     if (waypoints) url += `&waypoints=optimize:true|${encodeURIComponent(waypoints)}`;
 
     proxyRequest(url, res);
 });
 
-// ─── POST /api/maps/ratings ───────────────────────────────
 const ratingController = require('../controllers/ratingController');
 const { verifyToken } = require('../middlewares/authMiddleware');
 

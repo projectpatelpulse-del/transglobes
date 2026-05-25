@@ -438,6 +438,7 @@ exports.getDriverDetailsForUser = async (req, res) => {
                     otp: ride.otp,
                     fare: ride.fare || ride.totalPrice,
                     paymentMode: ride.paymentMode,
+                    paymentStatus: ride.paymentStatus,
                     distance: ride.distance || ride.distanceKm,
                     pickup,
                     drop,

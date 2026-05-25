@@ -5,10 +5,21 @@ const Driver = require('../models/Driver');
 const Vehicle = require('../models/Vehicle');   //add Vehicle schemmea 
 const LiveTracking = require('../models/LiveTracking'); // add for for live Tracking 
 
+const generateOtp = () => Math.floor(1000 + Math.random() * 9000).toString();
+const populateSegmentOtps = (segments) => {
+    if (!segments || !Array.isArray(segments)) return segments;
+    return segments.map(seg => {
+        if (!seg.otp) {
+            seg.otp = generateOtp();
+        }
+        return seg;
+    });
+};
+
 exports.queue = async (req, res) => {
     try {
         const { origin, destination, urgency, mode, page = 1, limit = 20 } = req.query;
-        const filter = { status: { $in: ['pending', 'claimed'] } };
+        const filter = { status: { $in: ['pending', 'pending_for_driver', 'processing', 'claimed'] } };
         if (origin) filter['pickup.address'] = new RegExp(origin, 'i');
         if (destination) filter['dropoff.address'] = new RegExp(destination, 'i');
         if (mode) filter.vehicleType = new RegExp(mode, 'i');
@@ -39,21 +50,34 @@ exports.claimBooking = async (req, res) => {
     try {
         const actorId = req.user?.adminId || req.user?.id;
         const update = { status: 'claimed', claimedAt: new Date() };
+        const claimableStatuses = ['pending', 'pending_for_driver', 'processing'];
         if (mongoose.Types.ObjectId.isValid(String(actorId || ''))) update.claimedBy = actorId;
 
         let booking = await LogisticsBooking.findOneAndUpdate(
-            { _id: req.params.bookingId, status: 'pending' },
+            { _id: req.params.bookingId, status: { $in: claimableStatuses } },
             update,
             { new: true }
         );
         if (!booking) {
             booking = await ShuttleBooking.findOneAndUpdate(
-                { _id: req.params.bookingId, status: 'pending' },
+                { _id: req.params.bookingId, status: { $in: claimableStatuses } },
                 update,
                 { new: true }
             );
         }
-        if (!booking) return res.status(404).json({ success: false, message: 'Pending booking not found.' });
+
+        // Idempotent success: if booking already claimed, don't fail with 404.
+        if (!booking) {
+            booking = await LogisticsBooking.findOne({ _id: req.params.bookingId, status: 'claimed' });
+            if (!booking) {
+                booking = await ShuttleBooking.findOne({ _id: req.params.bookingId, status: 'claimed' });
+            }
+            if (booking) {
+                return res.json({ success: true, message: 'Booking already claimed.', bookingId: booking._id });
+            }
+        }
+
+        if (!booking) return res.status(404).json({ success: false, message: 'Claimable booking not found.' });
         return res.json({ success: true, message: 'Booking claimed successfully.', bookingId: booking._id });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
@@ -80,15 +104,16 @@ exports.updateBooking = async (req, res) => {
 exports.createRoadmap = async (req, res) => {
     try {
         const { bookingId, segments = [], totalPrice } = req.body;
+        const segmentsWithOtps = populateSegmentOtps(segments);
         let booking = await LogisticsBooking.findByIdAndUpdate(
             bookingId,
-            { segments, totalPrice, status: 'processing', roadmapStatus: 'draft' },
+            { segments: segmentsWithOtps, totalPrice, status: 'processing', roadmapStatus: 'draft' },
             { new: true }
         );
         if (!booking) {
             booking = await ShuttleBooking.findByIdAndUpdate(
                 bookingId,
-                { segments, totalPrice, status: 'processing', roadmapStatus: 'draft' },
+                { segments: segmentsWithOtps, totalPrice, status: 'processing', roadmapStatus: 'draft' },
                 { new: true }
             );
         }
@@ -114,9 +139,10 @@ exports.getRoadmap = async (req, res) => {
 
 exports.addSegment = async (req, res) => {
     try {
-        let booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: req.body } }, { new: true });
+        const newSegment = { ...req.body, otp: req.body.otp || generateOtp() };
+        let booking = await LogisticsBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: newSegment } }, { new: true });
         if (!booking) {
-            booking = await ShuttleBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: req.body } }, { new: true });
+            booking = await ShuttleBooking.findByIdAndUpdate(req.params.roadmapId, { $push: { segments: newSegment } }, { new: true });
         }
         if (!booking) return res.status(404).json({ success: false, message: 'Roadmap not found.' });
         return res.status(201).json({ success: true, roadmap: booking });

@@ -68,11 +68,18 @@ class NotificationService {
   }
 
   Future<void> _updateTokenOnBackend(String token) async {
-    final user = _ref.read(authServiceProvider).currentUser;
+    final authService = _ref.read(authServiceProvider);
+    final user = authService.currentUser;
     if (user == null) return;
 
     try {
-      final idToken = await user.getIdToken();
+      final idToken = await authService.getIdToken();
+      if (idToken == null || idToken.isEmpty) return;
+
+      final dynamic userId =
+          (user is dynamic) ? (user.uid ?? user.id ?? user.firebaseId) : null;
+      if (userId == null || userId.toString().isEmpty) return;
+
       final response = await http.post(
         Uri.parse('${AppConfig.apiBaseUrl}/driver/fcm-token'),
         headers: {
@@ -80,7 +87,7 @@ class NotificationService {
           'Authorization': 'Bearer $idToken',
         },
         body: jsonEncode({
-          'uid': user.uid,
+          'uid': userId.toString(),
           'fcmToken': token,
         }),
       );

@@ -244,6 +244,7 @@ class LogisticsSegment {
   final String? transportNumber;
   final Map<String, dynamic> start;
   final Map<String, dynamic> end;
+  final String? otp;
 
   LogisticsSegment({
     required this.id,
@@ -253,6 +254,7 @@ class LogisticsSegment {
     this.transportNumber,
     required this.start,
     required this.end,
+    this.otp,
   });
 
   factory LogisticsSegment.fromJson(Map<String, dynamic> json) {
@@ -264,6 +266,7 @@ class LogisticsSegment {
       transportNumber: json['transportNumber'],
       start: json['start'] ?? {},
       end: json['end'] ?? {},
+      otp: json['otp']?.toString(),
     );
   }
 }

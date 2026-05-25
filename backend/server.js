@@ -135,6 +135,8 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/ride", rideRoutes);
 app.use("/api/rides", rideRoutes);
 app.use("/api/maps", mapsRoutes);
+app.use("/maps", mapsRoutes);
+app.use("/api/supervisor/maps", mapsRoutes);
 app.use("/api/typegood", typeGoodRoutes);
 app.use("/api/logistics-vehicles", logisticsVehicleRoutes);
 app.use("/api/logistic-goods", logisticGoodRoutes);

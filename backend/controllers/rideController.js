@@ -3,6 +3,7 @@ const RideType = require("../models/RideType");
 const History = require("../models/History");
 const User = require("../models/User"); // used for populating name
 const LogisticsBooking = require("../models/LogisticsBooking"); // Add this
+const ShuttleBooking = require("../models/ShuttleBooking");
 const { notifyAllDrivers } = require('../utils/notificationService');
 const {
     broadcastNewRideToOnlineDrivers,
@@ -333,6 +334,8 @@ exports.getDriverBookings = async (req, res) => {
                 $or: [
                     { driverId: currentDriver._id },
                     ...(currentDriverId ? [{ driverId: currentDriverId }] : []),
+                    { "segments.driverId": currentDriver._id },
+                    ...(currentDriverId ? [{ "segments.driverId": currentDriverId }] : []),
                     { rejectedBy: currentDriver._id }
                 ]
             }).sort({ createdAt: -1 });
@@ -379,10 +382,51 @@ exports.getDriverBookings = async (req, res) => {
             totalPrice: lb.totalPrice || lb.fare || 0,
             transportName: lb.transportName,
             transportNumber: lb.transportNumber,
+            segments: lb.segments || [],
+            otp: lb.otp
+        }));
+
+        // Merge with Shuttle Bookings assigned to this driver or explicitly dispatched
+        let shuttles = [];
+        if (currentDriver?._id) {
+            shuttles = await ShuttleBooking.find({
+                createdAt: { $gte: lookbackDate },
+                $or: [
+                    { driverId: currentDriver._id },
+                    ...(currentDriverId ? [{ driverId: currentDriverId }] : []),
+                    { "segments.driverId": currentDriver._id },
+                    ...(currentDriverId ? [{ "segments.driverId": currentDriverId }] : []),
+                    { rejectedBy: currentDriver._id }
+                ]
+            }).sort({ createdAt: -1 });
+        }
+
+        const mappedShuttles = shuttles.map(sb => ({
+            _id: sb._id,
+            userName: sb.userName || 'Customer',
+            userPhone: sb.userPhone || '',
+            pickupAddress: sb.pickup?.address || 'Pickup Location',
+            dropAddress: sb.dropoff?.address || 'Dropoff Location',
+            pickupLat: sb.pickup?.lat,
+            pickupLng: sb.pickup?.lng,
+            dropLat: sb.dropoff?.lat,
+            dropLng: sb.dropoff?.lng,
+            fare: sb.totalPrice || 0,
+            distanceKm: sb.distanceKm || 0,
+            status: sb.status,
+            createdAt: sb.createdAt,
+            rideMode: sb.vehicleType || 'shuttle', 
+            vehicleType: sb.vehicleType || 'shuttle',
+            driverId: sb.driverId,
+            type: 'SHUTTLE',
+            rejectedBy: sb.rejectedBy || [],
+            totalPrice: sb.totalPrice || 0,
+            segments: sb.segments || [],
+            otp: sb.otp
         }));
 
         // Combine and sort
-        const allBookings = [...bookings, ...mappedLogistics].sort((a, b) => 
+        const allBookings = [...bookings, ...mappedLogistics, ...mappedShuttles].sort((a, b) => 
             new Date(b.createdAt) - new Date(a.createdAt)
         );
 
@@ -419,7 +463,8 @@ exports.getDriverBookings = async (req, res) => {
                     railwayStation: b.railwayStation,
                     transportName: b.transportName,
                     transportNumber: b.transportNumber,
-                    type: b.type // To distinguish LOGISTICS
+                    type: b.type, // To distinguish LOGISTICS/SHUTTLE
+                    segments: b.segments || []
                 };
             })
         });
@@ -1000,24 +1045,155 @@ exports.verifyRideOtp = async (req, res) => {
 
         let ride = await History.findById(rideId);
         let isLogistics = false;
+        let isShuttle = false;
 
         if (!ride) {
-            const LogisticsBooking = require('../models/LogisticsBooking');
             ride = await LogisticsBooking.findById(rideId);
-            if (!ride) {
-                return res.status(404).json({ success: false, message: "Ride not found" });
+            if (ride) {
+                isLogistics = true;
+            } else {
+                ride = await ShuttleBooking.findById(rideId);
+                if (ride) {
+                    isShuttle = true;
+                }
             }
-            isLogistics = true;
         }
 
+        if (!ride) {
+            return res.status(404).json({ success: false, message: "Ride not found" });
+        }
+
+        const isSegmentRide = (isLogistics || isShuttle) && ride.segments && ride.segments.length > 0;
+
+        if (isSegmentRide) {
+            const Driver = require('../models/Driver');
+            let driver;
+            if (req.user) {
+                const identifier = req.user.uid || req.user.id;
+                if (mongoose.Types.ObjectId.isValid(identifier)) {
+                    driver = await Driver.findById(identifier);
+                }
+                if (!driver) driver = await Driver.findOne({ uid: identifier });
+                if (!driver) driver = await Driver.findOne({ firebaseId: identifier });
+            }
+            const driverId = driver ? driver._id.toString() : null;
+
+            if (!driverId) {
+                return res.status(401).json({ success: false, message: "Driver credentials not resolved." });
+            }
+
+            // Find the segment assigned to this driver that is pending or processing
+            const activeSegIndex = ride.segments.findIndex(seg => 
+                seg.driverId && 
+                seg.driverId.toString() === driverId && 
+                (seg.status === 'pending' || seg.status === 'processing')
+            );
+
+            if (activeSegIndex === -1) {
+                return res.status(400).json({ success: false, message: "No active segment found assigned to this driver." });
+            }
+
+            const activeSegment = ride.segments[activeSegIndex];
+
+            // If the booking status is in_transit, then the driver is verifying the final delivery OTP
+            if (ride.status === 'in_transit') {
+                const isLastSegment = (activeSegIndex === ride.segments.length - 1);
+                if (!isLastSegment) {
+                    return res.status(400).json({ success: false, message: "Intermediate segments do not require OTP verification to complete." });
+                }
+
+                // Verify final delivery OTP
+                if (ride.otp !== otp) {
+                    return res.status(400).json({ success: false, message: "Invalid Delivery OTP" });
+                }
+
+                ride.status = 'delivered';
+                ride.segments[activeSegIndex].status = 'completed';
+                await ride.save();
+
+                res.json({ success: true, message: "OTP verified correctly. Shipment delivered successfully." });
+
+                // Socket notification to user
+                if (req.io) {
+                    const targetUserRoom = resolveDocId(ride.userId);
+                    if (targetUserRoom) {
+                        req.io.to(targetUserRoom).to(ride._id.toString()).emit("ride_status_update", {
+                            rideId: ride._id.toString(),
+                            status: ride.status,
+                            type: isShuttle ? 'SHUTTLE' : 'LOGISTICS'
+                        });
+                        req.io.to(targetUserRoom).to(ride._id.toString()).emit("roadmap_updated", {
+                            rideId: ride._id.toString(),
+                            segments: ride.segments
+                        });
+                    }
+                }
+
+                // Push notification to user
+                const { notifyUser } = require('../utils/notificationService');
+                notifyUser(resolveDocId(ride.userId), {
+                    title: "Shipment Delivered",
+                    body: "Your shipment has been successfully delivered!",
+                    data: {
+                        rideId: ride._id.toString(),
+                        status: ride.status,
+                        type: 'STATUS_UPDATE'
+                    }
+                });
+                return;
+            } else {
+                // Starting the segment (status is confirmed / pending_for_driver)
+                if (activeSegment.otp !== otp) {
+                    return res.status(400).json({ success: false, message: "Invalid Segment OTP" });
+                }
+
+                ride.status = 'in_transit';
+                ride.segments[activeSegIndex].status = 'processing';
+                await ride.save();
+
+                res.json({ success: true, message: "OTP verified correctly. Segment journey started." });
+
+                // Socket notification to user
+                if (req.io) {
+                    const targetUserRoom = resolveDocId(ride.userId);
+                    if (targetUserRoom) {
+                        req.io.to(targetUserRoom).to(ride._id.toString()).emit("ride_status_update", {
+                            rideId: ride._id.toString(),
+                            status: ride.status,
+                            type: isShuttle ? 'SHUTTLE' : 'LOGISTICS'
+                        });
+                        req.io.to(targetUserRoom).to(ride._id.toString()).emit("roadmap_updated", {
+                            rideId: ride._id.toString(),
+                            segments: ride.segments
+                        });
+                    }
+                }
+
+                // Push notification to user
+                const { notifyUser } = require('../utils/notificationService');
+                notifyUser(resolveDocId(ride.userId), {
+                    title: "Segment Started",
+                    body: `Segment ${activeSegIndex + 1} has started.`,
+                    data: {
+                        rideId: ride._id.toString(),
+                        status: ride.status,
+                        type: 'STATUS_UPDATE'
+                    }
+                });
+                return;
+            }
+        }
+
+        // Fallback for direct bookings or history (no segments)
         if (ride.otp !== otp) {
             return res.status(400).json({ success: false, message: "Invalid OTP" });
         }
 
-        ride.status = isLogistics ? "in_transit" : "ongoing";
+        const isTransit = (isLogistics || isShuttle);
+        ride.status = isTransit ? (ride.status === 'in_transit' ? 'delivered' : 'in_transit') : (ride.status === 'ongoing' ? 'completed' : 'ongoing');
         await ride.save();
 
-        res.json({ success: true, message: "OTP verified correctly. Ride started." });
+        res.json({ success: true, message: "OTP verified correctly." });
 
         // Socket notification to user
         if (req.io) {
@@ -1026,7 +1202,7 @@ exports.verifyRideOtp = async (req, res) => {
                 req.io.to(targetUserRoom).to(ride._id.toString()).emit("ride_status_update", {
                     rideId: ride._id.toString(),
                     status: ride.status,
-                    type: isLogistics ? 'LOGISTICS' : 'CAB'
+                    type: isLogistics ? 'LOGISTICS' : (isShuttle ? 'SHUTTLE' : 'CAB')
                 });
             }
         }
@@ -1034,8 +1210,8 @@ exports.verifyRideOtp = async (req, res) => {
         // Push notification to user
         const { notifyUser } = require('../utils/notificationService');
         notifyUser(resolveDocId(ride.userId), {
-            title: isLogistics ? "Shipment In Transit" : "Ride Started",
-            body: isLogistics ? "OTP Verified. Your items are now en route!" : "OTP Verified. Your journey has begun!",
+            title: isTransit ? (ride.status === 'delivered' ? "Shipment Delivered" : "Shipment In Transit") : (ride.status === 'completed' ? "Ride Completed" : "Ride Started"),
+            body: isTransit ? (ride.status === 'delivered' ? "Your items have been delivered!" : "Your items are now en route!") : (ride.status === 'completed' ? "OTP Verified. Thank you!" : "OTP Verified. Your journey has begun!"),
             data: {
                 rideId: ride._id.toString(),
                 status: ride.status,
@@ -1104,7 +1280,13 @@ exports.submitReview = async (req, res) => {
 exports.payRide = async (req, res) => {
     try {
         const { rideId } = req.params;
-        const ride = await History.findById(rideId);
+        let ride = await History.findById(rideId);
+        let isLogistics = false;
+        if (!ride) {
+            const LogisticsBooking = require('../models/LogisticsBooking');
+            ride = await LogisticsBooking.findById(rideId);
+            isLogistics = !!ride;
+        }
         if (!ride) return res.status(404).json({ success: false, message: "Ride not found" });
 
         ride.paymentStatus = 'paid';
@@ -1119,7 +1301,7 @@ exports.payRide = async (req, res) => {
             // Specific signal to driver to show feedback or QR
             req.io.to(ride._id.toString()).emit("payment_requested", {
                 rideId: ride._id.toString(),
-                amount: ride.fare
+                amount: ride.fare || ride.totalPrice
             });
         }
 

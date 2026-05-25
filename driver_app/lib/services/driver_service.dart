@@ -23,9 +23,12 @@ final driverServiceProvider = Provider<DriverService>((ref) {
 });
 
 final driverProfileProvider = FutureProvider<DriverModel?>((ref) async {
+  // Watch authStateProvider to trigger recheck on login/logout
+  final authStateAsync = ref.watch(authStateProvider);
+  final currentUser = authStateAsync.value;
+  
   final authService = ref.watch(authServiceProvider);
   final dbService = ref.watch(databaseServiceProvider);
-  final currentUser = authService.currentUser;
   final driverId = currentUser?.uid?.toString();
   if (driverId == null || driverId.isEmpty) return null;
   final token = await authService.getIdToken();

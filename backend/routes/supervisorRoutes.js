@@ -4,6 +4,7 @@ const { verifyToken } = require('../middlewares/authMiddleware');
 const { requireSupervisorOrAdmin } = require('../middlewares/rbacMiddleware');
 const ctrl = require('../controllers/supervisorApiController');
 const authCtrl = require('../controllers/supervisorAuthController');
+const adminController = require('../controllers/adminController');
 
 // ─── PUBLIC ROUTES (No Token Required) ───────────────────────────────────────
 // Inhe hamesha top par rakhein taaki global middleware inhe affect na kare
@@ -23,6 +24,10 @@ router.use(requireSupervisorOrAdmin);
 
 router.get('/queue', ctrl.queue);
 router.post('/queue/:bookingId/claim', ctrl.claimBooking);
+// Admin booking parity for supervisor panel:
+// supports ?type=logistics|shuttle|ride and returns unified booking lists
+router.get('/bookings', adminController.getAllBookings);
+router.put('/bookings/:bookingId/status', adminController.updateBookingStatus);
 router.put('/bookings/:bookingId', ctrl.updateBooking);
 router.post('/roadmap', ctrl.createRoadmap);
 router.get('/roadmap/:roadmapId', ctrl.getRoadmap);

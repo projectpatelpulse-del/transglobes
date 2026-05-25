@@ -97,15 +97,24 @@ const getAllDrivers = async (req, res) => {
 const updateDriverStatus = async (req, res) => {
     try {
         const { driverId } = req.params;
-        const { status } = req.body;
+        const { status, isApproved } = req.body;
 
         if (!['pending', 'active', 'suspended'].includes(status)) {
             return res.status(400).json({ message: 'Invalid status' });
         }
 
+        const updateData = { status };
+        
+        // If an admin sets status to active, they are implicitly approving the driver.
+        if (status === 'active') {
+            updateData.isApproved = true;
+        } else if (isApproved !== undefined) {
+            updateData.isApproved = isApproved;
+        }
+
         const driver = await Driver.findByIdAndUpdate(
             driverId,
-            { status },
+            updateData,
             { new: true }
         );
 

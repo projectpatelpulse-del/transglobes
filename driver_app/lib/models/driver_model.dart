@@ -75,6 +75,17 @@ class DriverModel {
       return 0.0;
     }
 
+    final String normalizedStatus =
+        (json['status']?.toString().trim().toLowerCase() ?? 'offline');
+    final bool approvedFromStatus = {
+      'active',
+      'available',
+      'approved',
+      'verified',
+      'online',
+    }.contains(normalizedStatus);
+    final bool approvedFromFlag = json['isApproved'] == true;
+
     return DriverModel(
       id: json['_id'] ?? '',
       firebaseId: json['uid'] ?? json['firebaseId'] ?? '',
@@ -84,7 +95,7 @@ class DriverModel {
       profilePic: json['photo'] ?? json['profilePic'],
       vehicleId: json['vehicleId'] ?? '',
       isOnline: json['isOnline'] ?? false,
-      status: json['status'] ?? 'offline',
+      status: normalizedStatus,
       location: json['location'] != null
           ? DriverLocation.fromJson(json['location'])
           : null,
@@ -105,7 +116,11 @@ class DriverModel {
       aadharCardNumber: json['aadharCardNumber'],
       drivingLicenseNumber: json['drivingLicenseNumber'],
       panCardNumber: json['panCardNumber'],
-      onboardingComplete: json['onboardingComplete'] ?? (json['status'] == 'active' || (json['photo'] != null && json['aadharCard'] != null && json['drivingLicense'] != null)),
+      onboardingComplete: json['onboardingComplete'] ??
+          (approvedFromStatus ||
+              (json['photo'] != null &&
+                  json['aadharCard'] != null &&
+                  json['drivingLicense'] != null)),
       isEmailVerified: json['isEmailVerified'] ?? false,
       panVerified: json['panVerified'] ?? false,
       aadharVerified: json['aadharVerified'] ?? false,
@@ -113,7 +128,7 @@ class DriverModel {
       vehicleModel: json['vehicleModel'],
       vehicleYear: json['vehicleYear'],
       vehicleNumberPlate: json['vehicleNumberPlate'] ?? json['vehicleNumber'] ?? '',
-      isApproved: json['isApproved'] ?? (json['status'] == 'active' || json['status'] == 'available'),
+      isApproved: approvedFromFlag,
     );
   }
 

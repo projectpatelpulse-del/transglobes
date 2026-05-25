@@ -135,6 +135,8 @@ class LogisticsBooking {
   final List<dynamic> items;
   final Map<String, dynamic>? pickupAddressDetails;
   final Map<String, dynamic>? receivedAddressDetails;
+  final Map<String, dynamic>? pickupDetails;
+  final Map<String, dynamic>? dropoffDetails;
   final String? railwayStation;
   final String? transportName;
   final String? transportNumber;
@@ -166,6 +168,8 @@ class LogisticsBooking {
     this.items = const [],
     this.pickupAddressDetails,
     this.receivedAddressDetails,
+    this.pickupDetails,
+    this.dropoffDetails,
     this.railwayStation,
     this.transportName,
     this.transportNumber,
@@ -233,6 +237,8 @@ class LogisticsBooking {
           json['pickupAddress'] is Map ? json['pickupAddress'] : null,
       receivedAddressDetails:
           json['receivedAddress'] is Map ? json['receivedAddress'] : null,
+      pickupDetails: json['pickup'] is Map ? json['pickup'] : null,
+      dropoffDetails: json['dropoff'] is Map ? json['dropoff'] : null,
       railwayStation: json['railwayStation'],
       transportName: json['transportName'],
       transportNumber: json['transportNumber'],

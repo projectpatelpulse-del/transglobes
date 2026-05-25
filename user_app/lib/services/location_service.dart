@@ -37,10 +37,15 @@ class LocationService {
 
     final apiKey = AppConfig.googleMapsApiKey;
     final baseUrl = AppConfig.apiBaseUrl;
+    final mapsBaseUrl = baseUrl.endsWith('/api')
+        ? baseUrl.substring(0, baseUrl.length - 4)
+        : (baseUrl.endsWith('/api/')
+            ? baseUrl.substring(0, baseUrl.length - 5)
+            : baseUrl);
 
     final url = kIsWeb
         ? Uri.parse(
-            '$baseUrl/maps/geocode?latlng=$lat,$lng&key=$apiKey')
+            '$mapsBaseUrl/maps/geocode?latlng=$lat,$lng&key=$apiKey')
         : Uri.parse(
             'https://maps.googleapis.com/maps/api/geocode/json?latlng=$lat,$lng&key=$apiKey');
 
@@ -103,11 +108,16 @@ class LocationService {
     try {
       final apiKey = AppConfig.googleMapsApiKey;
       final baseUrl = AppConfig.apiBaseUrl;
+      final mapsBaseUrl = baseUrl.endsWith('/api')
+          ? baseUrl.substring(0, baseUrl.length - 4)
+          : (baseUrl.endsWith('/api/')
+              ? baseUrl.substring(0, baseUrl.length - 5)
+              : baseUrl);
       final origin = "${start.latitude},${start.longitude}";
       final dest = "${end.latitude},${end.longitude}";
       
       final url = kIsWeb
-          ? Uri.parse('$baseUrl/maps/directions?origin=$origin&destination=$dest&key=$apiKey')
+          ? Uri.parse('$mapsBaseUrl/maps/directions?origin=$origin&destination=$dest&key=$apiKey')
           : Uri.parse('https://maps.googleapis.com/maps/api/directions/json?origin=$origin&destination=$dest&key=$apiKey');
           
       final headers = kIsWeb

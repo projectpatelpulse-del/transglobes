@@ -71,7 +71,8 @@ const shuttleBookingSchema = new mongoose.Schema({
             enum: ['pending', 'processing', 'completed'], 
             default: 'pending' 
         },
-        price:           { type: Number, default: 0 }
+        price:           { type: Number, default: 0 },
+        otp:             { type: String, default: () => Math.floor(1000 + Math.random() * 9000).toString() }
     }],
 
     currentLocation: {

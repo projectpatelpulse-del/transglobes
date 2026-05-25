@@ -55,75 +55,59 @@ class _SupervisorScreenState extends ConsumerState<SupervisorScreen>
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.pageBackground,
 
-@override
-Widget build(BuildContext context) {
-  return Scaffold(
-    backgroundColor: AppTheme.pageBackground,
-
-    appBar: AppBar(
-      backgroundColor: AppTheme.topBarBackground,
-      elevation: 0,
-      leading: MediaQuery.of(context).size.width < 900
-          ? IconButton(
-              icon: const Icon(
-                Icons.menu,
-                color: AppTheme.textPrimaryDark,
-              ),
-              onPressed: () => Scaffold.of(context).openDrawer(),
-            )
-          : null,
-      title: Text(
-        'Supervisor Panel',
-        style: TextStyle(
-          fontWeight: FontWeight.w900,
-          fontSize: MediaQuery.of(context).size.width < 600 ? 20 : 34,
-          color: AppTheme.textPrimaryDark,
-        ),
-      ),
-      actions: [
-        IconButton(
-          onPressed: () {
-            ref.invalidate(logisticsBookingsProvider);
-          },
-          icon: const Icon(
-            Icons.refresh,
+      appBar: AppBar(
+        backgroundColor: AppTheme.topBarBackground,
+        elevation: 0,
+        leading: MediaQuery.of(context).size.width < 900
+            ? IconButton(
+                icon: const Icon(Icons.menu, color: AppTheme.textPrimaryDark),
+                onPressed: () => Scaffold.of(context).openDrawer(),
+              )
+            : null,
+        title: Text(
+          'Supervisor Panel',
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: MediaQuery.of(context).size.width < 600 ? 20 : 34,
             color: AppTheme.textPrimaryDark,
           ),
         ),
-      ],
-      bottom: TabBar(
-        controller: _tabs,
-        indicatorColor: AppTheme.primaryColor,
-        labelColor: AppTheme.primaryColor,
-        unselectedLabelColor: AppTheme.textSecondaryDark,
-        tabs: const [
-          Tab(
-            text: 'PENDING',
-            icon: Icon(Icons.pending_actions, size: 16),
-          ),
-          Tab(
-            text: 'ACTIVE',
-            icon: Icon(Icons.local_shipping, size: 16),
-          ),
-          Tab(
-            text: 'STATS',
-            icon: Icon(Icons.bar_chart, size: 16),
+        actions: [
+          IconButton(
+            onPressed: () {
+              ref.invalidate(logisticsBookingsProvider);
+            },
+            icon: const Icon(Icons.refresh, color: AppTheme.textPrimaryDark),
           ),
         ],
+        bottom: TabBar(
+          controller: _tabs,
+          indicatorColor: AppTheme.primaryColor,
+          labelColor: AppTheme.primaryColor,
+          unselectedLabelColor: AppTheme.textSecondaryDark,
+          tabs: const [
+            Tab(text: 'PENDING', icon: Icon(Icons.pending_actions, size: 16)),
+            Tab(text: 'ACTIVE', icon: Icon(Icons.local_shipping, size: 16)),
+            Tab(text: 'STATS', icon: Icon(Icons.bar_chart, size: 16)),
+          ],
+        ),
       ),
-    ),
 
-    body: TabBarView(
-      controller: _tabs,
-      children: [
-        _BookingsList(status: LogisticsBookingStatus.pending),
-        const _ActivePipelineBookingsList(),
-        const _SupervisorStats(),
-      ],
-    ),
-  );
-}
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          _BookingsList(status: LogisticsBookingStatus.pending),
+          const _ActivePipelineBookingsList(),
+          const _SupervisorStats(),
+        ],
+      ),
+    );
+  }
   // @override
   // Widget build(BuildContext context) {
   //   return Scaffold(
@@ -172,12 +156,7 @@ Widget build(BuildContext context) {
   //     ),
   //   );
   // }
-
-
-
 }
-
-
 
 // ─── Filtered bookings list ───────────────────────────────────────────────────
 class _BookingsList extends ConsumerWidget {
@@ -194,17 +173,21 @@ class _BookingsList extends ConsumerWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.inbox_outlined,
-                      color: AppTheme.textMutedLight, size: 64),
+                  Icon(
+                    Icons.inbox_outlined,
+                    color: AppTheme.textMutedLight,
+                    size: 64,
+                  ),
                   const SizedBox(height: 16),
-                  Text('No ${status.label} bookings',
-                      style: const TextStyle(color: AppTheme.textSecondaryDark)),
+                  Text(
+                    'No ${status.label} bookings',
+                    style: const TextStyle(color: AppTheme.textSecondaryDark),
+                  ),
                 ],
               ),
             )
           : RefreshIndicator(
-              onRefresh: () async =>
-                  ref.invalidate(logisticsBookingsProvider),
+              onRefresh: () async => ref.invalidate(logisticsBookingsProvider),
               child: ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: bookings.length,
@@ -212,11 +195,14 @@ class _BookingsList extends ConsumerWidget {
                     _SupervisorBookingCard(booking: bookings[i]),
               ),
             ),
-      loading: () =>
-          const Center(child: CircularProgressIndicator(color: AppTheme.primaryColor)),
+      loading: () => const Center(
+        child: CircularProgressIndicator(color: AppTheme.primaryColor),
+      ),
       error: (e, _) => Center(
-        child: Text('Error: $e',
-            style: const TextStyle(color: AppTheme.textSecondaryDark)),
+        child: Text(
+          'Error: $e',
+          style: const TextStyle(color: AppTheme.textSecondaryDark),
+        ),
       ),
     );
   }
@@ -236,8 +222,11 @@ class _ActivePipelineBookingsList extends ConsumerWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.inbox_outlined,
-                      color: AppTheme.textMutedLight, size: 64),
+                  Icon(
+                    Icons.inbox_outlined,
+                    color: AppTheme.textMutedLight,
+                    size: 64,
+                  ),
                   const SizedBox(height: 16),
                   const Text(
                     'No active pipeline bookings',
@@ -247,8 +236,7 @@ class _ActivePipelineBookingsList extends ConsumerWidget {
               ),
             )
           : RefreshIndicator(
-              onRefresh: () async =>
-                  ref.invalidate(logisticsBookingsProvider),
+              onRefresh: () async => ref.invalidate(logisticsBookingsProvider),
               child: ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: bookings.length,
@@ -256,11 +244,14 @@ class _ActivePipelineBookingsList extends ConsumerWidget {
                     _SupervisorBookingCard(booking: bookings[i]),
               ),
             ),
-      loading: () =>
-          const Center(child: CircularProgressIndicator(color: AppTheme.primaryColor)),
+      loading: () => const Center(
+        child: CircularProgressIndicator(color: AppTheme.primaryColor),
+      ),
       error: (e, _) => Center(
-        child: Text('Error: $e',
-            style: const TextStyle(color: AppTheme.textSecondaryDark)),
+        child: Text(
+          'Error: $e',
+          style: const TextStyle(color: AppTheme.textSecondaryDark),
+        ),
       ),
     );
   }
@@ -273,8 +264,7 @@ class _SupervisorBookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dateStr =
-        DateFormat('dd MMM, hh:mm a').format(booking.createdAt);
+    final dateStr = DateFormat('dd MMM, hh:mm a').format(booking.createdAt);
     final statusColor = _supervisorStatusColor(booking.status);
 
     return GestureDetector(
@@ -300,13 +290,16 @@ class _SupervisorBookingCard extends StatelessWidget {
                   child: Text(
                     booking.userName.toUpperCase(),
                     style: const TextStyle(
-                        color: AppTheme.textPrimaryDark,
-                        fontWeight: FontWeight.bold),
+                      color: AppTheme.textPrimaryDark,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 3),
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: statusColor.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(6),
@@ -314,39 +307,53 @@ class _SupervisorBookingCard extends StatelessWidget {
                   child: Text(
                     booking.status.label.toUpperCase(),
                     style: TextStyle(
-                        color: statusColor,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold),
+                      color: statusColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            _infoRow(Icons.location_on_outlined, 'PICKUP', booking.pickupName,
-                const Color(0xFF4ADE80)),
+            _infoRow(
+              Icons.location_on_outlined,
+              'PICKUP',
+              booking.pickupName,
+              const Color(0xFF4ADE80),
+            ),
             const SizedBox(height: 6),
-            _infoRow(Icons.flag_outlined, 'DROP', booking.dropName,
-                const Color(0xFFF43F5E)),
+            _infoRow(
+              Icons.flag_outlined,
+              'DROP',
+              booking.dropName,
+              const Color(0xFFF43F5E),
+            ),
             const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _pill(booking.modeOfTravel, Icons.directions_boat),
-                Text('₹${booking.price.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900)),
-                Text(dateStr,
-                    style: const TextStyle(
-                        color: Colors.white54, fontSize: 11)),
+                Text(
+                  '₹${booking.price.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  dateStr,
+                  style: const TextStyle(color: Colors.white54, fontSize: 11),
+                ),
               ],
             ),
             if (booking.segments.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text('${booking.segments.length} segment(s) defined',
-                  style: const TextStyle(
-                      color: Colors.white38, fontSize: 11)),
+              Text(
+                '${booking.segments.length} segment(s) defined',
+                style: const TextStyle(color: Colors.white38, fontSize: 11),
+              ),
             ],
             const SizedBox(height: 12),
             SizedBox(
@@ -359,15 +366,17 @@ class _SupervisorBookingCard extends StatelessWidget {
                   ),
                 ),
                 icon: const Icon(Icons.edit_road, size: 16),
-                label: const Text('MANAGE BOOKING',
-                    style: TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.bold)),
+                label: const Text(
+                  'MANAGE BOOKING',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryColor,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
               ),
             ),
@@ -377,21 +386,28 @@ class _SupervisorBookingCard extends StatelessWidget {
     );
   }
 
-  Widget _infoRow(
-      IconData icon, String label, String value, Color color) {
+  Widget _infoRow(IconData icon, String label, String value, Color color) {
     return Row(
       children: [
         Icon(icon, color: color, size: 14),
         const SizedBox(width: 6),
-        Text('$label: ',
-            style: const TextStyle(
-                color: Colors.white54,
-                fontSize: 11,
-                fontWeight: FontWeight.bold)),
+        Text(
+          '$label: ',
+          style: const TextStyle(
+            color: Colors.white54,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         Expanded(
-          child: Text(value,
-              style: const TextStyle(color: AppTheme.textSecondaryDark, fontSize: 12),
-              overflow: TextOverflow.ellipsis),
+          child: Text(
+            value,
+            style: const TextStyle(
+              color: AppTheme.textSecondaryDark,
+              fontSize: 12,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     );
@@ -399,8 +415,7 @@ class _SupervisorBookingCard extends StatelessWidget {
 
   Widget _pill(String label, IconData icon) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: Colors.white12,
         borderRadius: BorderRadius.circular(20),
@@ -410,9 +425,10 @@ class _SupervisorBookingCard extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: Colors.white70),
           const SizedBox(width: 4),
-          Text(label,
-              style:
-                  const TextStyle(color: Colors.white70, fontSize: 11)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
+          ),
         ],
       ),
     );
@@ -428,9 +444,14 @@ class _SupervisorStats extends ConsumerWidget {
     final bookingsAsync = ref.watch(logisticsBookingsProvider);
 
     return bookingsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator(color: Colors.white)),
+      loading: () =>
+          const Center(child: CircularProgressIndicator(color: Colors.white)),
       error: (e, s) => const Center(
-          child: Text('Could not load stats', style: TextStyle(color: Colors.white54))),
+        child: Text(
+          'Could not load stats',
+          style: TextStyle(color: Colors.white54),
+        ),
+      ),
       data: (all) {
         final thirtyDaysAgo = DateTime.now().subtract(const Duration(days: 30));
         final data = {
@@ -449,12 +470,13 @@ class _SupervisorStats extends ConsumerWidget {
           'cancelled': all
               .where((b) => b.status == LogisticsBookingStatus.cancelled)
               .length,
-          'totalActive':
-              all.where((b) => b.status.isActivePipeline).length,
+          'totalActive': all.where((b) => b.status.isActivePipeline).length,
           'last30DaysRevenue': all
-              .where((b) =>
-                  b.status == LogisticsBookingStatus.delivered &&
-                  b.createdAt.isAfter(thirtyDaysAgo))
+              .where(
+                (b) =>
+                    b.status == LogisticsBookingStatus.delivered &&
+                    b.createdAt.isAfter(thirtyDaysAgo),
+              )
               .fold<double>(0, (sum, b) => sum + b.price),
         };
         return SingleChildScrollView(
@@ -462,11 +484,14 @@ class _SupervisorStats extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Overview',
-                  style: TextStyle(
-                      color: AppTheme.textPrimaryDark,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold)),
+              const Text(
+                'Overview',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryDark,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               const SizedBox(height: 20),
               GridView.count(
                 crossAxisCount: 2,
@@ -476,24 +501,42 @@ class _SupervisorStats extends ConsumerWidget {
                 mainAxisSpacing: 12,
                 childAspectRatio: 1.4,
                 children: [
-                  _statCard('Pending',
-                      data['pending'].toString(), Colors.orange,
-                      Icons.pending_actions),
-                  _statCard('Awaiting driver',
-                      data['awaitingDriver'].toString(), Colors.deepOrange,
-                      Icons.person_search),
-                  _statCard('In Transit',
-                      data['inTransit'].toString(), Colors.purple,
-                      Icons.local_shipping),
-                  _statCard('Delivered',
-                      data['delivered'].toString(), Colors.green,
-                      Icons.done_all),
-                  _statCard('Cancelled',
-                      data['cancelled'].toString(), Colors.red,
-                      Icons.cancel_outlined),
-                  _statCard('Active pipeline',
-                      data['totalActive'].toString(),
-                      AppTheme.primaryColor, Icons.timelapse),
+                  _statCard(
+                    'Pending',
+                    data['pending'].toString(),
+                    Colors.orange,
+                    Icons.pending_actions,
+                  ),
+                  _statCard(
+                    'Awaiting driver',
+                    data['awaitingDriver'].toString(),
+                    Colors.deepOrange,
+                    Icons.person_search,
+                  ),
+                  _statCard(
+                    'In Transit',
+                    data['inTransit'].toString(),
+                    Colors.purple,
+                    Icons.local_shipping,
+                  ),
+                  _statCard(
+                    'Delivered',
+                    data['delivered'].toString(),
+                    Colors.green,
+                    Icons.done_all,
+                  ),
+                  _statCard(
+                    'Cancelled',
+                    data['cancelled'].toString(),
+                    Colors.red,
+                    Icons.cancel_outlined,
+                  ),
+                  _statCard(
+                    'Active pipeline',
+                    data['totalActive'].toString(),
+                    AppTheme.primaryColor,
+                    Icons.timelapse,
+                  ),
                 ],
               ),
               const SizedBox(height: 24),
@@ -506,21 +549,29 @@ class _SupervisorStats extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.currency_rupee,
-                        color: Colors.green, size: 32),
+                    const Icon(
+                      Icons.currency_rupee,
+                      color: Colors.green,
+                      size: 32,
+                    ),
                     const SizedBox(width: 12),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('30-Day Revenue',
-                            style: TextStyle(
-                                color: AppTheme.textSecondaryDark, fontSize: 12)),
+                        const Text(
+                          '30-Day Revenue',
+                          style: TextStyle(
+                            color: AppTheme.textSecondaryDark,
+                            fontSize: 12,
+                          ),
+                        ),
                         Text(
                           '₹${NumberFormat('#,##,###').format(data['last30DaysRevenue'] ?? 0)}',
                           style: const TextStyle(
-                              color: AppTheme.textPrimaryDark,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold),
+                            color: AppTheme.textPrimaryDark,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -534,8 +585,7 @@ class _SupervisorStats extends ConsumerWidget {
     );
   }
 
-  Widget _statCard(
-      String label, String value, Color color, IconData icon) {
+  Widget _statCard(String label, String value, Color color, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -549,14 +599,21 @@ class _SupervisorStats extends ConsumerWidget {
         children: [
           Icon(icon, color: color, size: 24),
           const SizedBox(height: 8),
-          Text(value,
-              style: TextStyle(
-                  color: color,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900)),
-          Text(label,
-              style: const TextStyle(
-                  color: AppTheme.textSecondaryDark, fontSize: 11)),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppTheme.textSecondaryDark,
+              fontSize: 11,
+            ),
+          ),
         ],
       ),
     );
@@ -597,6 +654,7 @@ class _SupervisorBookingDetailState
 
     return prodUrl;
   }
+
   late LogisticsBooking _booking;
   bool _saving = false;
 
@@ -622,7 +680,9 @@ class _SupervisorBookingDetailState
     super.initState();
     _booking = widget.booking;
     _helperCount = _booking.helperCount;
-    _vehicleType = _booking.modeOfTravel.isNotEmpty ? _booking.modeOfTravel : 'Road';
+    _vehicleType = _modes.contains(_booking.modeOfTravel)
+        ? _booking.modeOfTravel
+        : 'Road';
 
     // Populate pricing
     _vehiclePriceCtrl.text = _booking.vehiclePrice.toStringAsFixed(0);
@@ -639,8 +699,12 @@ class _SupervisorBookingDetailState
         'fromCtrl': TextEditingController(text: seg.start['address'] ?? ''),
         'toCtrl': TextEditingController(text: seg.end['address'] ?? ''),
         'mode': seg.mode,
-        'transportNameCtrl': TextEditingController(text: seg.transportName ?? ''),
-        'transportNumberCtrl': TextEditingController(text: seg.transportNumber ?? ''),
+        'transportNameCtrl': TextEditingController(
+          text: seg.transportName ?? '',
+        ),
+        'transportNumberCtrl': TextEditingController(
+          text: seg.transportNumber ?? '',
+        ),
         'priceCtrl': TextEditingController(text: seg.price.toStringAsFixed(0)),
         'dateCtrl': TextEditingController(text: seg.estimatedDate ?? ''),
         'timeCtrl': TextEditingController(text: seg.estimatedTime ?? ''),
@@ -815,17 +879,29 @@ class _SupervisorBookingDetailState
     setState(() => _saving = true);
     try {
       final dio = ref.read(dioProvider);
-      final segmentsData = _segments.map((s) => {
-        'start': {'address': (s['fromCtrl'] as TextEditingController).text},
-        'end': {'address': (s['toCtrl'] as TextEditingController).text},
-        'mode': s['mode'],
-        'transportName': (s['transportNameCtrl'] as TextEditingController).text,
-        'transportNumber': (s['transportNumberCtrl'] as TextEditingController).text,
-        'price': double.tryParse((s['priceCtrl'] as TextEditingController).text) ?? 0,
-        'estimatedDate': (s['dateCtrl'] as TextEditingController).text,
-        'estimatedTime': (s['timeCtrl'] as TextEditingController).text,
-        'status': 'pending',
-      }).toList();
+      final segmentsData = _segments
+          .map(
+            (s) => {
+              'start': {
+                'address': (s['fromCtrl'] as TextEditingController).text,
+              },
+              'end': {'address': (s['toCtrl'] as TextEditingController).text},
+              'mode': s['mode'],
+              'transportName':
+                  (s['transportNameCtrl'] as TextEditingController).text,
+              'transportNumber':
+                  (s['transportNumberCtrl'] as TextEditingController).text,
+              'price':
+                  double.tryParse(
+                    (s['priceCtrl'] as TextEditingController).text,
+                  ) ??
+                  0,
+              'estimatedDate': (s['dateCtrl'] as TextEditingController).text,
+              'estimatedTime': (s['timeCtrl'] as TextEditingController).text,
+              'status': 'pending',
+            },
+          )
+          .toList();
 
       final response = await _patchWithFallback(
         dio,
@@ -843,8 +919,9 @@ class _SupervisorBookingDetailState
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Roadmap saved!'),
-                backgroundColor: Colors.green),
+              content: Text('Roadmap saved!'),
+              backgroundColor: Colors.green,
+            ),
           );
         }
       }
@@ -885,17 +962,13 @@ class _SupervisorBookingDetailState
         'handlingCharges': handling,
       };
 
-      await _patchWithFallback(
-        dio,
-        [
-          'logistics-bookings/${_booking.id}/billing',
-          'logistics-booking/${_booking.id}/billing',
-          'admin/supervisor/bookings/${_booking.id}/pricing-override',
-          '$_fallbackApiBase/logistics-bookings/${_booking.id}/billing',
-          '$_fallbackApiBase/admin/supervisor/bookings/${_booking.id}/pricing-override',
-        ],
-        data: payload,
-      );
+      await _patchWithFallback(dio, [
+        'logistics-bookings/${_booking.id}/billing',
+        'logistics-booking/${_booking.id}/billing',
+        'admin/supervisor/bookings/${_booking.id}/pricing-override',
+        '$_fallbackApiBase/logistics-bookings/${_booking.id}/billing',
+        '$_fallbackApiBase/admin/supervisor/bookings/${_booking.id}/pricing-override',
+      ], data: payload);
 
       _updateLocalBooking(
         vehiclePrice: vehicleP,
@@ -908,8 +981,9 @@ class _SupervisorBookingDetailState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Pricing updated!'),
-              backgroundColor: Colors.green),
+            content: Text('Pricing updated!'),
+            backgroundColor: Colors.green,
+          ),
         );
       }
     } catch (e) {
@@ -960,8 +1034,9 @@ class _SupervisorBookingDetailState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Goods details saved!'),
-              backgroundColor: Colors.green),
+            content: Text('Goods details saved!'),
+            backgroundColor: Colors.green,
+          ),
         );
       }
     } catch (e) {
@@ -983,19 +1058,24 @@ class _SupervisorBookingDetailState
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surfaceColorDark,
-        title: const Text('Approve roadmap for drivers?',
-            style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Approve roadmap for drivers?',
+          style: TextStyle(color: Colors.white),
+        ),
         content: const Text(
-            'Online drivers will receive this shuttle/logistics job and can accept or reject it.',
-            style: TextStyle(color: Colors.white70)),
+          'Online drivers will receive this shuttle/logistics job and can accept or reject it.',
+          style: TextStyle(color: Colors.white70),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-              child: const Text('Approve & dispatch')),
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Approve & dispatch'),
+          ),
         ],
       ),
     );
@@ -1053,20 +1133,24 @@ class _SupervisorBookingDetailState
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surfaceColorDark,
-        title: const Text('Approve Booking',
-            style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Approve Booking',
+          style: TextStyle(color: Colors.white),
+        ),
         content: const Text(
-            'Confirm this booking and notify the customer?',
-            style: TextStyle(color: Colors.white70)),
+          'Confirm this booking and notify the customer?',
+          style: TextStyle(color: Colors.white70),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green),
-              child: const Text('Approve')),
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Approve'),
+          ),
         ],
       ),
     );
@@ -1092,8 +1176,9 @@ class _SupervisorBookingDetailState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Booking approved!'),
-              backgroundColor: Colors.green),
+            content: Text('Booking approved!'),
+            backgroundColor: Colors.green,
+          ),
         );
         Navigator.pop(context);
       }
@@ -1119,8 +1204,10 @@ class _SupervisorBookingDetailState
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: AppTheme.surfaceColorDark,
-            title: const Text('Assign Driver to Segment',
-                style: TextStyle(color: Colors.white)),
+            title: const Text(
+              'Assign Driver to Segment',
+              style: TextStyle(color: Colors.white),
+            ),
             content: SizedBox(
               width: double.maxFinite,
               child: ListView.builder(
@@ -1131,16 +1218,20 @@ class _SupervisorBookingDetailState
                   final isOnline = d.isOnline ?? false;
                   return ListTile(
                     leading: CircleAvatar(
-                      backgroundColor:
-                          isOnline ? Colors.green : Colors.grey,
-                      child: Text(d.name[0].toUpperCase(),
-                          style: const TextStyle(color: Colors.white)),
+                      backgroundColor: isOnline ? Colors.green : Colors.grey,
+                      child: Text(
+                        d.name[0].toUpperCase(),
+                        style: const TextStyle(color: Colors.white),
+                      ),
                     ),
-                    title: Text(d.name,
-                        style: const TextStyle(color: Colors.white)),
+                    title: Text(
+                      d.name,
+                      style: const TextStyle(color: Colors.white),
+                    ),
                     subtitle: Text(
-                        '${d.mobileNumber ?? ''} · ${isOnline ? "Online" : "Offline"}',
-                        style: const TextStyle(color: Colors.white54)),
+                      '${d.mobileNumber ?? ''} · ${isOnline ? "Online" : "Offline"}',
+                      style: const TextStyle(color: Colors.white54),
+                    ),
                     onTap: () async {
                       Navigator.pop(ctx);
                       final seg = _segments[segIndex];
@@ -1148,8 +1239,10 @@ class _SupervisorBookingDetailState
                       if (segId.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                              content: Text(
-                                  'Save roadmap first to assign drivers to segments.')),
+                            content: Text(
+                              'Save roadmap first to assign drivers to segments.',
+                            ),
+                          ),
                         );
                         return;
                       }
@@ -1167,16 +1260,20 @@ class _SupervisorBookingDetailState
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                                content: Text('${d.name} assigned to segment ${segIndex + 1}'),
-                                backgroundColor: Colors.green),
+                              content: Text(
+                                '${d.name} assigned to segment ${segIndex + 1}',
+                              ),
+                              backgroundColor: Colors.green,
+                            ),
                           );
                         }
                       } catch (e) {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                                content: Text('Error: ${_formatApiError(e)}'),
-                                backgroundColor: Colors.red),
+                              content: Text('Error: ${_formatApiError(e)}'),
+                              backgroundColor: Colors.red,
+                            ),
                           );
                         }
                       }
@@ -1212,11 +1309,18 @@ class _SupervisorBookingDetailState
           if (_booking.status == LogisticsBookingStatus.pending)
             TextButton.icon(
               onPressed: _saving ? null : _approveBooking,
-              icon: const Icon(Icons.check_circle,
-                  color: Colors.green, size: 18),
-              label: const Text('APPROVE',
-                  style: TextStyle(
-                      color: Colors.green, fontWeight: FontWeight.bold)),
+              icon: const Icon(
+                Icons.check_circle,
+                color: Colors.green,
+                size: 18,
+              ),
+              label: const Text(
+                'APPROVE',
+                style: TextStyle(
+                  color: Colors.green,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
         ],
       ),
@@ -1235,15 +1339,29 @@ class _SupervisorBookingDetailState
                     icon: Icons.info_outline,
                     child: Column(
                       children: [
-                        _infoRow('Booking ID', _booking.id.substring(_booking.id.length - 8).toUpperCase()),
-                        _infoRow('Customer', '${_booking.userName} · ${_booking.userPhone}'),
+                        _infoRow(
+                          'Booking ID',
+                          _booking.id
+                              .substring(_booking.id.length - 8)
+                              .toUpperCase(),
+                        ),
+                        _infoRow(
+                          'Customer',
+                          '${_booking.userName} · ${_booking.userPhone}',
+                        ),
                         _infoRow('Pickup', _booking.pickupName),
                         _infoRow('Drop', _booking.dropName),
                         _infoRow('Mode', _booking.modeOfTravel),
-                        _infoRow('Total Price', '₹${_booking.price.toStringAsFixed(0)}'),
+                        _infoRow(
+                          'Total Price',
+                          '₹${_booking.price.toStringAsFixed(0)}',
+                        ),
                         _infoRow('Status', _booking.status.label.toUpperCase()),
                         if (_booking.roadmapStatus != null)
-                          _infoRow('Roadmap', _booking.roadmapStatus!.toUpperCase()),
+                          _infoRow(
+                            'Roadmap',
+                            _booking.roadmapStatus!.toUpperCase(),
+                          ),
                         if (_booking.assignedDriverName != null &&
                             _booking.assignedDriverName!.isNotEmpty)
                           _infoRow(
@@ -1277,18 +1395,19 @@ class _SupervisorBookingDetailState
                           dropdownColor: Colors.white,
                           decoration: _inputDecoration('Transport Mode'),
                           items: _modes
-                              .map((m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text(
-                                      m,
-                                      style: const TextStyle(
-                                        color: AppTheme.textPrimaryDark,
-                                      ),
+                              .map(
+                                (m) => DropdownMenuItem(
+                                  value: m,
+                                  child: Text(
+                                    m,
+                                    style: const TextStyle(
+                                      color: AppTheme.textPrimaryDark,
                                     ),
-                                  ))
+                                  ),
+                                ),
+                              )
                               .toList(),
-                          onChanged: (v) =>
-                              setState(() => _vehicleType = v!),
+                          onChanged: (v) => setState(() => _vehicleType = v!),
                         ),
                         const SizedBox(height: 12),
                         const Text(
@@ -1307,19 +1426,25 @@ class _SupervisorBookingDetailState
                                   setState(() => _helperCount--);
                                 }
                               },
-                              icon: const Icon(Icons.remove_circle_outline,
-                                  color: AppTheme.textSecondaryDark),
+                              icon: const Icon(
+                                Icons.remove_circle_outline,
+                                color: AppTheme.textSecondaryDark,
+                              ),
                             ),
-                            Text('$_helperCount',
-                                style: const TextStyle(
-                                    color: AppTheme.textPrimaryDark,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold)),
+                            Text(
+                              '$_helperCount',
+                              style: const TextStyle(
+                                color: AppTheme.textPrimaryDark,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                             IconButton(
-                              onPressed: () =>
-                                  setState(() => _helperCount++),
-                              icon: const Icon(Icons.add_circle_outline,
-                                  color: AppTheme.primaryColor),
+                              onPressed: () => setState(() => _helperCount++),
+                              icon: const Icon(
+                                Icons.add_circle_outline,
+                                color: AppTheme.primaryColor,
+                              ),
                             ),
                           ],
                         ),
@@ -1354,10 +1479,15 @@ class _SupervisorBookingDetailState
                     icon: Icons.alt_route,
                     action: TextButton.icon(
                       onPressed: _addSegment,
-                      icon: const Icon(Icons.add,
-                          color: AppTheme.primaryColor, size: 16),
-                      label: const Text('Add Segment',
-                          style: TextStyle(color: AppTheme.primaryColor)),
+                      icon: const Icon(
+                        Icons.add,
+                        color: AppTheme.primaryColor,
+                        size: 16,
+                      ),
+                      label: const Text(
+                        'Add Segment',
+                        style: TextStyle(color: AppTheme.primaryColor),
+                      ),
                       style: TextButton.styleFrom(
                         minimumSize: const Size(120, 40),
                         textStyle: const TextStyle(
@@ -1372,11 +1502,13 @@ class _SupervisorBookingDetailState
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 16),
                             child: Text(
-                                'No segments defined. Add segments to create a multi-stop journey.',
-                                style: TextStyle(
-                                    color: AppTheme.textSecondaryDark,
-                                    fontSize: 12),
-                                textAlign: TextAlign.center),
+                              'No segments defined. Add segments to create a multi-stop journey.',
+                              style: TextStyle(
+                                color: AppTheme.textSecondaryDark,
+                                fontSize: 12,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ..._segments.asMap().entries.map((entry) {
                           final i = entry.key;
@@ -1389,8 +1521,7 @@ class _SupervisorBookingDetailState
                             width: double.infinity,
                             child: ElevatedButton.icon(
                               onPressed: _saveRoadmap,
-                              icon: const Icon(Icons.save_outlined,
-                                  size: 16),
+                              icon: const Icon(Icons.save_outlined, size: 16),
                               label: const Text('Save Roadmap'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF7C3AED),
@@ -1401,8 +1532,8 @@ class _SupervisorBookingDetailState
                                   fontWeight: FontWeight.w700,
                                 ),
                                 shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(8)),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
                             ),
                           ),
@@ -1410,7 +1541,9 @@ class _SupervisorBookingDetailState
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton.icon(
-                              onPressed: _saving ? null : _approveRoadmapForDrivers,
+                              onPressed: _saving
+                                  ? null
+                                  : _approveRoadmapForDrivers,
                               icon: const Icon(Icons.send_outlined, size: 16),
                               label: const Text('Approve & send to drivers'),
                               style: ElevatedButton.styleFrom(
@@ -1432,32 +1565,51 @@ class _SupervisorBookingDetailState
                     icon: Icons.currency_rupee,
                     child: Column(
                       children: [
-                        _priceField('Vehicle/Transport Price',
-                            _vehiclePriceCtrl, Icons.local_shipping_outlined),
+                        _priceField(
+                          'Vehicle/Transport Price',
+                          _vehiclePriceCtrl,
+                          Icons.local_shipping_outlined,
+                        ),
                         const SizedBox(height: 10),
-                        _priceField('Helper Cost',
-                            _helperCostCtrl, Icons.person_outline),
+                        _priceField(
+                          'Helper Cost',
+                          _helperCostCtrl,
+                          Icons.person_outline,
+                        ),
                         const SizedBox(height: 10),
-                        _priceField('Toll Charges',
-                            _tollCtrl, Icons.toll_outlined),
+                        _priceField(
+                          'Toll Charges',
+                          _tollCtrl,
+                          Icons.toll_outlined,
+                        ),
                         const SizedBox(height: 10),
-                        _priceField('Night Charges',
-                            _nightCtrl, Icons.nightlight_outlined),
+                        _priceField(
+                          'Night Charges',
+                          _nightCtrl,
+                          Icons.nightlight_outlined,
+                        ),
                         const SizedBox(height: 10),
-                        _priceField('Handling Charges',
-                            _handlingCtrl, Icons.handyman_outlined),
+                        _priceField(
+                          'Handling Charges',
+                          _handlingCtrl,
+                          Icons.handyman_outlined,
+                        ),
                         const SizedBox(height: 10),
-                        _priceField('Discount',
-                            _discountCtrl, Icons.discount_outlined),
+                        _priceField(
+                          'Discount',
+                          _discountCtrl,
+                          Icons.discount_outlined,
+                        ),
                         const SizedBox(height: 4),
                         Align(
                           alignment: Alignment.centerRight,
                           child: Text(
                             'Total: ₹${_calcTotal().toStringAsFixed(0)}',
                             style: const TextStyle(
-                                color: AppTheme.textPrimaryDark,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16),
+                              color: AppTheme.textPrimaryDark,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1476,7 +1628,8 @@ class _SupervisorBookingDetailState
                                 fontWeight: FontWeight.w700,
                               ),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
                             ),
                           ),
                         ),
@@ -1518,7 +1671,9 @@ class _SupervisorBookingDetailState
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 4),
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.primaryColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
@@ -1526,22 +1681,29 @@ class _SupervisorBookingDetailState
                 child: Text(
                   'Segment $letter → $nextLetter',
                   style: const TextStyle(
-                      color: AppTheme.primaryColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12),
+                    color: AppTheme.primaryColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
                 ),
               ),
               const Spacer(),
               IconButton(
                 onPressed: () => _assignDriverToSegment(index),
-                icon: const Icon(Icons.person_add_outlined,
-                    color: Colors.blue, size: 18),
+                icon: const Icon(
+                  Icons.person_add_outlined,
+                  color: Colors.blue,
+                  size: 18,
+                ),
                 tooltip: 'Assign Driver',
               ),
               IconButton(
                 onPressed: () => _removeSegment(index),
-                icon: const Icon(Icons.delete_outline,
-                    color: Colors.red, size: 18),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                  size: 18,
+                ),
                 tooltip: 'Remove Segment',
               ),
             ],
@@ -1550,15 +1712,13 @@ class _SupervisorBookingDetailState
           TextField(
             controller: seg['fromCtrl'] as TextEditingController,
             style: const TextStyle(color: AppTheme.textPrimaryDark),
-            decoration:
-                _inputDecoration('From Location ($letter)'),
+            decoration: _inputDecoration('From Location ($letter)'),
           ),
           const SizedBox(height: 8),
           TextField(
             controller: seg['toCtrl'] as TextEditingController,
             style: const TextStyle(color: AppTheme.textPrimaryDark),
-            decoration:
-                _inputDecoration('To Location ($nextLetter)'),
+            decoration: _inputDecoration('To Location ($nextLetter)'),
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
@@ -1566,37 +1726,34 @@ class _SupervisorBookingDetailState
             dropdownColor: Colors.white,
             decoration: _inputDecoration('Mode'),
             items: _modes
-                .map((m) => DropdownMenuItem(
-                      value: m,
-                      child: Text(
-                        m,
-                        style: const TextStyle(color: AppTheme.textPrimaryDark),
-                      ),
-                    ))
+                .map(
+                  (m) => DropdownMenuItem(
+                    value: m,
+                    child: Text(
+                      m,
+                      style: const TextStyle(color: AppTheme.textPrimaryDark),
+                    ),
+                  ),
+                )
                 .toList(),
-            onChanged: (v) =>
-                setState(() => seg['mode'] = v!),
+            onChanged: (v) => setState(() => seg['mode'] = v!),
           ),
           if (seg['mode'] == 'Train' || seg['mode'] == 'Flight') ...[
             const SizedBox(height: 8),
             TextField(
-              controller:
-                  seg['transportNameCtrl'] as TextEditingController,
+              controller: seg['transportNameCtrl'] as TextEditingController,
               style: const TextStyle(color: AppTheme.textPrimaryDark),
               decoration: _inputDecoration(
-                  seg['mode'] == 'Train'
-                      ? 'Train Name'
-                      : 'Flight Name'),
+                seg['mode'] == 'Train' ? 'Train Name' : 'Flight Name',
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: seg['transportNumberCtrl']
-                  as TextEditingController,
+              controller: seg['transportNumberCtrl'] as TextEditingController,
               style: const TextStyle(color: AppTheme.textPrimaryDark),
               decoration: _inputDecoration(
-                  seg['mode'] == 'Train'
-                      ? 'Train Number'
-                      : 'Flight Number'),
+                seg['mode'] == 'Train' ? 'Train Number' : 'Flight Number',
+              ),
             ),
           ],
           const SizedBox(height: 8),
@@ -1604,29 +1761,24 @@ class _SupervisorBookingDetailState
             children: [
               Expanded(
                 child: TextField(
-                  controller:
-                      seg['dateCtrl'] as TextEditingController,
+                  controller: seg['dateCtrl'] as TextEditingController,
                   style: const TextStyle(color: AppTheme.textPrimaryDark),
-                  decoration:
-                      _inputDecoration('Est. Date (YYYY-MM-DD)'),
+                  decoration: _inputDecoration('Est. Date (YYYY-MM-DD)'),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
-                  controller:
-                      seg['timeCtrl'] as TextEditingController,
+                  controller: seg['timeCtrl'] as TextEditingController,
                   style: const TextStyle(color: AppTheme.textPrimaryDark),
-                  decoration:
-                      _inputDecoration('Est. Time (HH:MM)'),
+                  decoration: _inputDecoration('Est. Time (HH:MM)'),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           TextField(
-            controller:
-                seg['priceCtrl'] as TextEditingController,
+            controller: seg['priceCtrl'] as TextEditingController,
             style: const TextStyle(color: AppTheme.textPrimaryDark),
             keyboardType: TextInputType.number,
             decoration: _inputDecoration('Segment Price (₹)'),
@@ -1656,15 +1808,15 @@ class _SupervisorBookingDetailState
             children: [
               Icon(icon, color: AppTheme.primaryColor, size: 18),
               const SizedBox(width: 8),
-              Text(title,
-                  style: const TextStyle(
-                      color: AppTheme.textPrimaryDark,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15)),
-              if (action != null) ...[
-                const Spacer(),
-                action,
-              ],
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppTheme.textPrimaryDark,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              if (action != null) ...[const Spacer(), action],
             ],
           ),
           const SizedBox(height: 12),
@@ -1682,22 +1834,29 @@ class _SupervisorBookingDetailState
         children: [
           SizedBox(
             width: 90,
-            child: Text('$label:',
-                style: const TextStyle(
-                    color: AppTheme.textSecondaryDark, fontSize: 12)),
+            child: Text(
+              '$label:',
+              style: const TextStyle(
+                color: AppTheme.textSecondaryDark,
+                fontSize: 12,
+              ),
+            ),
           ),
           Expanded(
-            child: Text(value,
-                style: const TextStyle(
-                    color: AppTheme.textPrimaryDark, fontSize: 12)),
+            child: Text(
+              value,
+              style: const TextStyle(
+                color: AppTheme.textPrimaryDark,
+                fontSize: 12,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _priceField(
-      String label, TextEditingController ctrl, IconData icon) {
+  Widget _priceField(String label, TextEditingController ctrl, IconData icon) {
     return TextField(
       controller: ctrl,
       style: const TextStyle(color: AppTheme.textPrimaryDark),

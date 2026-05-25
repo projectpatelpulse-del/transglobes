@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import 'dart:convert';
 
 import 'database_service.dart';
 import '../core/config.dart';
+import '../core/network/secure_storage.dart';
 
 // Demo mode flag - set to false when you have real Firebase configured
 // Google Sign-In always uses real Firebase (bypasses demo mode)
@@ -82,10 +84,11 @@ class AuthService {
   Future<void> _initializeLocalAuth() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
       final token = prefs.getString('auth_token');
       final userData = prefs.getString('user_data');
 
-      if (token != null && userData != null) {
+      if (isLoggedIn && token != null && userData != null) {
         final data = json.decode(userData);
         _localUser = MockUser(
           uid: data['id'] ?? data['_id'] ?? data['uid'] ?? '',
@@ -135,22 +138,21 @@ class AuthService {
   Future<String?> getIdToken() async {
     if (kDemoMode) return 'demo-token-for-testing';
 
-    // 1. Check SharedPreferences first for local JWT (custom login)
-    final prefs = await SharedPreferences.getInstance();
-    final localToken = prefs.getString('auth_token');
-    if (localToken != null && localToken.isNotEmpty) {
-      return localToken;
-    }
-
-    // 2. Fallback to Firebase
+    // 1. Prefer Firebase token when user is signed in.
     final user = auth.currentUser;
     if (user != null) {
       try {
         return await user.getIdToken().timeout(const Duration(seconds: 5));
       } catch (e) {
-        debugPrint('[AUTH] Firebase token timeout, returning null: $e');
-        return null;
+        debugPrint('[AUTH] Firebase token fetch failed, trying local token: $e');
       }
+    }
+
+    // 2. Fallback to locally saved JWT (custom REST login flow).
+    final prefs = await SharedPreferences.getInstance();
+    final localToken = prefs.getString('auth_token');
+    if (localToken != null && localToken.isNotEmpty) {
+      return localToken;
     }
     return null;
   }
@@ -328,18 +330,28 @@ class AuthService {
 
   // ─── Sign Out ──────────────────────────────────────────────────────────────
   Future<void> signOut() async {
-    await _googleSignIn.signOut();
-    await FacebookAuth.instance.logOut();
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
+    try {
+      await FacebookAuth.instance.logOut();
+    } on MissingPluginException {
+      // Facebook plugin may not be registered in some release/device builds.
+    } catch (_) {
+      // Non-fatal logout provider error; continue clearing local session.
+    }
+    if (!kDemoMode) {
+      try {
+        await auth.signOut();
+      } catch (_) {}
+    }
     await _persistLoginState(false);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
     await prefs.remove('user_data');
+    await SecureStorageService.clearAll();
     _localUser = null;
     _authStateController.add(null);
-
-    if (!kDemoMode) {
-      await auth.signOut();
-    }
   }
 
   Future<void> resetPassword(String email) async {

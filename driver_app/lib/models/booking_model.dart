@@ -287,6 +287,7 @@ class BookingSegment {
   final Map<String, dynamic> start;
   final Map<String, dynamic> end;
   final String? driverId;
+  final String? otp;
 
   BookingSegment({
     required this.id,
@@ -297,6 +298,7 @@ class BookingSegment {
     required this.start,
     required this.end,
     this.driverId,
+    this.otp,
   });
 
   factory BookingSegment.fromJson(Map<String, dynamic> json) {
@@ -309,6 +311,7 @@ class BookingSegment {
       start: json['start'] ?? {},
       end: json['end'] ?? {},
       driverId: json['driverId']?.toString(),
+      otp: json['otp']?.toString(),
     );
   }
 }

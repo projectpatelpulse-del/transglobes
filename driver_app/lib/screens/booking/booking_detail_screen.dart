@@ -6,6 +6,7 @@ import 'package:driver_app/models/booking_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:driver_app/screens/chat/chat_screen.dart';
 import 'package:driver_app/services/driver_service.dart';
+import 'package:driver_app/services/socket_service.dart';
 import '../../core/theme.dart';
 import '../../providers/booking_provider.dart';
 import '../../features/driver/controllers/driver_providers.dart';
@@ -27,6 +28,14 @@ class BookingDetailScreen extends ConsumerStatefulWidget {
 
 class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   BookingModel? _cachedBooking;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(socketServiceProvider).joinRide(widget.bookingId);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

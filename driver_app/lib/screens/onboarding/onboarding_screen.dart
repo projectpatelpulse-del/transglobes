@@ -70,6 +70,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     try {
       final profile = await ref.read(driverProfileProvider.future);
       if (profile != null) {
+        final status = profile.status.trim().toLowerCase();
+        final shouldPrefill = profile.isApproved ||
+            profile.onboardingComplete ||
+            status == 'active' ||
+            status == 'available' ||
+            status == 'offline';
+        if (!shouldPrefill) return;
+
         setState(() {
           if (profile.name != null && profile.name!.isNotEmpty) {
             _nameCtrl.text = profile.name!;

@@ -39,8 +39,8 @@ class MainShell extends ConsumerWidget {
       data: (driverProfile) {
         if (driverProfile == null) return _buildProfileNotLoaded(context, ref);
         
-        // If driver is not approved yet, show pending screen
-        if (driverProfile.status == 'pending' || !driverProfile.isApproved) {
+        // Show pending screen only for unapproved profiles.
+        if (!driverProfile.isApproved) {
           return const PendingApprovalScreen();
         }
 

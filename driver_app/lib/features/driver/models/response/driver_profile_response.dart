@@ -121,7 +121,7 @@ class DriverProfileResponseModel extends Equatable {
       totalRides: model.totalRides ?? 0,
       onboardingComplete: model.onboardingComplete ?? false,
       isEmailVerified: model.isEmailVerified ?? false,
-      isApproved: model.onboardingComplete ?? false,
+      isApproved: model.isApproved ?? false,
     );
   }
 

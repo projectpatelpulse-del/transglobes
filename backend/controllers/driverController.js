@@ -258,6 +258,7 @@ const getDriverProfile = async (req, res) => {
                     email: email || '',
                     name: req.user?.name || req.user?.displayName || 'Driver',
                     status: 'pending',
+                    isApproved: false,
                     isOnline: false,
                     onboardingComplete: false,
                     isEmailVerified: !!email,
@@ -590,7 +591,8 @@ const register = async (req, res) => {
                 id: driver._id,
                 uid: driver.uid || driver._id.toString(),
                 name: driver.name,
-                email: driver.email
+                email: driver.email,
+                isApproved: driver.isApproved || false
             }
         });
 
@@ -640,7 +642,8 @@ const login = async (req, res) => {
                 id: driver._id,
                 uid: driver.uid || driver._id.toString(),
                 name: driver.name,
-                email: driver.email
+                email: driver.email,
+                isApproved: driver.isApproved || false
             }
         });
     } catch (error) {

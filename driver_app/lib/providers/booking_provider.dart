@@ -59,6 +59,46 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
       }
     });
 
+    // ── 3. Ride status or payment status updated ──────────────────────────────────
+    socket.rideStatusStream.listen((data) {
+      try {
+        final rideId = data['rideId']?.toString();
+        final status = data['status']?.toString();
+        final paymentStatus = data['paymentStatus']?.toString();
+        if (rideId != null) {
+          state = state.map((b) {
+            if (b.id == rideId) {
+              return b.copyWith(
+                status: status ?? b.status,
+                paymentStatus: paymentStatus ?? b.paymentStatus,
+              );
+            }
+            return b;
+          }).toList();
+          print('>>> Socket updated booking $rideId: status=$status, paymentStatus=$paymentStatus');
+        }
+      } catch (e) {
+        print('Error processing socket ride_status_update: $e');
+      }
+    });
+
+    socket.paymentRequestedStream.listen((data) {
+      try {
+        final rideId = data['rideId']?.toString();
+        if (rideId != null) {
+          state = state.map((b) {
+            if (b.id == rideId) {
+              return b.copyWith(paymentStatus: 'paid');
+            }
+            return b;
+          }).toList();
+          print('>>> Socket payment_requested for $rideId: set paymentStatus=paid');
+        }
+      } catch (e) {
+        print('Error processing socket payment_requested: $e');
+      }
+    });
+
     ref.onDispose(() => _pollingTimer?.cancel());
     return [];
   }
@@ -276,12 +316,12 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
     state = [booking, ...state];
   }
 
-  Future<void> verifyOtp(String id, String otp) async {
+  Future<void> verifyOtp(String id, String otp, {bool isDelivery = false}) async {
     try {
       final service = ref.read(driverServiceProvider);
       await service.verifyOtp(id, otp);
       state = state
-          .map((b) => b.id == id ? b.copyWith(status: 'ongoing') : b)
+          .map((b) => b.id == id ? b.copyWith(status: isDelivery ? 'completed' : 'ongoing') : b)
           .toList();
     } catch (e) {
       print('❗️ Error verifying OTP: $e');

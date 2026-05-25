@@ -27,7 +27,7 @@ class _PendingApprovalScreenState extends ConsumerState<PendingApprovalScreen> {
       final profile = await ref.refresh(driverProfileProvider.future).timeout(const Duration(seconds: 10));
       
       if (mounted) {
-        if (profile != null && (profile.status == 'active' || profile.status == 'available' || profile.isApproved)) {
+        if (profile != null && profile.isApproved) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Account Activated! Redirecting...'),

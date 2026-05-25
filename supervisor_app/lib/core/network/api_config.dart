@@ -1,7 +1,6 @@
 class ApiConfig {
   // static const String baseUrl = 'https://api.transgloble.com/api/supervisor';
-  static const String baseUrl =
-   'http://localhost:8082/api/supervisor';
+  static const String baseUrl = 'http://localhost:8082/api/supervisor';
   // Auth Endpoints
   static const String login = '/auth/login';
   static const String register = '/auth/register';

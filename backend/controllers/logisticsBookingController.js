@@ -393,12 +393,17 @@ exports.updateStatus = async (req, res) => {
         }
 
         // Fetch current booking for lifecycle validation
-        const existing = await LogisticsBooking.findById(req.params.id);
-        if (!existing) return res.status(404).json({ success: false, message: 'Booking not found.' });
+        let existing = await LogisticsBooking.findById(req.params.id);
+        let isShuttle = false;
+        if (!existing) {
+            existing = await ShuttleBooking.findById(req.params.id);
+            if (!existing) return res.status(404).json({ success: false, message: 'Booking not found.' });
+            isShuttle = true;
+        }
 
         // Enforce lifecycle transitions
         const { allowed: canTransition, reason } = validateTransition(
-            existing.status, status, 'logistics', adminOverride
+            existing.status, status, isShuttle ? 'shuttle' : 'logistics', adminOverride
         );
         if (!canTransition) {
             return res.status(422).json({ success: false, message: reason });
@@ -407,11 +412,76 @@ exports.updateStatus = async (req, res) => {
         // Calculate cancellation charge if applicable
         let cancellationCharge = 0;
         if (status === 'cancelled') {
-            const { charge } = calculateCancellationCharge(existing.createdAt, existing.totalPrice, 'logistics');
+            const { charge } = calculateCancellationCharge(existing.createdAt, existing.totalPrice, isShuttle ? 'shuttle' : 'logistics');
             cancellationCharge = charge;
         }
 
-        const booking = await LogisticsBooking.findByIdAndUpdate(
+        // Intercept intermediate segment completions
+        if (status === 'delivered' && existing.segments && existing.segments.length > 0) {
+            const Driver = require('../models/Driver');
+            let driver;
+            if (req.user) {
+                const identifier = req.user.uid || req.user.id;
+                if (mongoose.Types.ObjectId.isValid(identifier)) {
+                    driver = await Driver.findById(identifier);
+                }
+                if (!driver) driver = await Driver.findOne({ uid: identifier });
+                if (!driver) driver = await Driver.findOne({ firebaseId: identifier });
+            }
+            const driverId = driver ? driver._id.toString() : null;
+
+            if (driverId) {
+                // Find the active segment for this driver
+                const activeSegIndex = existing.segments.findIndex(seg => 
+                    seg.driverId && 
+                    seg.driverId.toString() === driverId && 
+                    seg.status === 'processing'
+                );
+
+                if (activeSegIndex !== -1) {
+                    const isLastSegment = (activeSegIndex === existing.segments.length - 1);
+                    if (isLastSegment) {
+                        // Final segment completion requires OTP!
+                        if (!adminOverride) {
+                            return res.status(400).json({ 
+                                success: false, 
+                                message: "Verification OTP is required to complete final delivery." 
+                            });
+                        }
+                    } else {
+                        // Intermediate segment completion: mark segment completed
+                        existing.segments[activeSegIndex].status = 'completed';
+                        
+                        // Set booking status to pending_for_driver so next driver can take over
+                        existing.status = 'pending_for_driver';
+                        
+                        await existing.save();
+
+                        // Notify User via Socket
+                        if (req.io) {
+                            req.io.to(existing.userId.toString()).emit("roadmap_updated", {
+                                rideId: existing._id.toString(),
+                                segments: existing.segments
+                            });
+                            req.io.to(existing.userId.toString()).emit("ride_status_update", {
+                                rideId: existing._id.toString(),
+                                status: existing.status,
+                                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS'
+                            });
+                        }
+
+                        return res.status(200).json({ 
+                            success: true, 
+                            message: `Segment ${activeSegIndex + 1} completed.`, 
+                            data: existing 
+                        });
+                    }
+                }
+            }
+        }
+
+        const Model = isShuttle ? ShuttleBooking : LogisticsBooking;
+        const booking = await Model.findByIdAndUpdate(
             req.params.id,
             { status, ...(cancellationCharge > 0 && { cancellationCharge }) },
             { new: true }
@@ -437,6 +507,15 @@ exports.updateStatus = async (req, res) => {
                 type: 'SHIPMENT_UPDATE'
             }
         });
+
+        // Notify User via Socket
+        if (req.io) {
+            req.io.to(booking.userId.toString()).emit("ride_status_update", {
+                rideId: booking._id.toString(),
+                status: booking.status,
+                type: isShuttle ? 'SHUTTLE' : 'LOGISTICS'
+            });
+        }
 
         return res.status(200).json({ success: true, message: 'Status updated.', data: booking });
     } catch (error) {
@@ -632,11 +711,27 @@ exports.updateRoadmap = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Valid segments array is required.' });
         }
 
-        const booking = await LogisticsBooking.findByIdAndUpdate(
+        const generateOtp = () => Math.floor(1000 + Math.random() * 9000).toString();
+        const segmentsWithOtps = (segments || []).map(seg => {
+            if (!seg.otp) seg.otp = generateOtp();
+            return seg;
+        });
+
+        let booking = await LogisticsBooking.findByIdAndUpdate(
             bookingId,
-            { segments },
+            { segments: segmentsWithOtps },
             { new: true }
         );
+
+        let isShuttle = false;
+        if (!booking) {
+            booking = await ShuttleBooking.findByIdAndUpdate(
+                bookingId,
+                { segments: segmentsWithOtps },
+                { new: true }
+            );
+            isShuttle = true;
+        }
 
         if (!booking) {
             return res.status(404).json({ success: false, message: 'Booking not found.' });

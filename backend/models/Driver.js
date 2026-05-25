@@ -129,6 +129,10 @@ const driverSchema = new mongoose.Schema({
         type: String,
         default: 'driver'
     },
+    isApproved: {
+        type: Boolean,
+        default: false
+    },
     lastLoginAt: {
         type: Date
     },

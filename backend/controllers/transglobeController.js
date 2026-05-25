@@ -310,12 +310,60 @@ exports.cancelBooking = async (req, res) => {
 // ─── GET /api/admin/transglobe/bookings ──────────────────────────────────────
 // Admin sees all transglobe bookings
 // ─────────────────────────────────────────────────────────────────────────────
+// exports.adminGetAllBookings = async (req, res) => {
+//     try {
+//         const filter = {};
+
+//         if (req.query.status)      filter.status      = req.query.status;
+//         if (req.query.vehicleType) filter.vehicleType = req.query.vehicleType;
+
+//         const bookings = await TransglobeBooking.find(filter)
+//             .populate('userId',    'name email mobileNumber companyName')
+//             .populate('vehicleId', 'vehicleName vehicleType numberPlate')
+//             .populate('driverId',  'name mobileNumber')
+//             .sort({ createdAt: -1 });
+
+//         return res.status(200).json({
+//             success: true,
+//             total:   bookings.length,
+//             data:    bookings
+//         });
+
+//     } catch (error) {
+//         return res.status(500).json({
+//             success: false,
+//             message: error.message
+//         });
+//     }
+// };
 exports.adminGetAllBookings = async (req, res) => {
     try {
         const filter = {};
 
+        // Filter by status
         if (req.query.status)      filter.status      = req.query.status;
+
+        // Filter by vehicle type
         if (req.query.vehicleType) filter.vehicleType = req.query.vehicleType;
+
+        // ✅ NEW — Filter by date
+        if (req.query.date) {
+            const startOfDay = new Date(req.query.date);
+            startOfDay.setHours(0, 0, 0, 0);
+
+            const endOfDay = new Date(req.query.date);
+            endOfDay.setHours(23, 59, 59, 999);
+
+            filter.travelDate = {
+                $gte: startOfDay,
+                $lte: endOfDay
+            };
+        }
+
+        // Filter by payment status
+        if (req.query.paymentStatus) {
+            filter.paymentStatus = req.query.paymentStatus;
+        }
 
         const bookings = await TransglobeBooking.find(filter)
             .populate('userId',    'name email mobileNumber companyName')
@@ -370,6 +418,67 @@ exports.adminUpdateBookingStatus = async (req, res) => {
             success: true,
             message: `Booking status updated to ${status}.`,
             data:    booking
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// ─── PUT /api/transglobe/admin/bookings/:id/payment ──────────────────────────
+// Admin updates payment status of a booking
+// ─────────────────────────────────────────────────────────────────────────────
+exports.adminUpdatePaymentStatus = async (req, res) => {
+    try {
+        const { paymentStatus, paymentMethod } = req.body;
+
+        // Validate
+        if (!paymentStatus) {
+            return res.status(400).json({
+                success: false,
+                message: 'paymentStatus is required.'
+            });
+        }
+
+        if (!['unpaid', 'paid'].includes(paymentStatus)) {
+            return res.status(400).json({
+                success: false,
+                message: 'paymentStatus must be unpaid or paid.'
+            });
+        }
+
+        const booking = await TransglobeBooking.findById(req.params.id);
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: 'Booking not found.'
+            });
+        }
+
+        // Update payment status
+        booking.paymentStatus = paymentStatus;
+        if (paymentMethod) booking.paymentMethod = paymentMethod;
+
+        // If paid — auto complete booking if in_progress
+        if (paymentStatus === 'paid' && booking.status === 'in_progress') {
+            booking.status = 'completed';
+        }
+
+        await booking.save();
+
+        return res.status(200).json({
+            success: true,
+            message: `Payment status updated to ${paymentStatus}.`,
+            data: {
+                bookingId:     booking._id,
+                paymentStatus: booking.paymentStatus,
+                paymentMethod: booking.paymentMethod,
+                status:        booking.status
+            }
         });
 
     } catch (error) {

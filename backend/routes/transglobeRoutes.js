@@ -31,4 +31,7 @@ router.get('/admin/bookings',           verifyAdminToken, requireStrictAdmin, ct
 // PUT  /api/transglobe/admin/bookings/:id/status → Update status
 router.put('/admin/bookings/:id/status', verifyAdminToken, requireStrictAdmin, ctrl.adminUpdateBookingStatus);
 
+// PUT /api/transglobe/admin/bookings/:id/payment → Update payment status
+router.put('/admin/bookings/:id/payment', verifyAdminToken, requireStrictAdmin, ctrl.adminUpdatePaymentStatus);
+
 module.exports = router;

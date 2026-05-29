@@ -10,7 +10,7 @@ const { verifyAdminToken } = require('../middlewares/authMiddlewareAdmin');
 const sessionBlacklist = require('../utils/sessionBlacklist');
 // User auth/profile compatibility routes
 router.post('/login', userController.login);
-router.post('/register', userController.register);
+// router.post('/register', userController.register);  // ❌ DISABLED: Users can no longer self-register  
 router.post('/send-otp', userController.registerPhone);
 router.post('/verify-otp', userController.registerPhone);
 router.post('/refresh', (req, res) => {

@@ -56,17 +56,55 @@ const userSchema = new mongoose.Schema({
     role: {
         type: String,
         enum: ['user', 'corporate'],
-        default: 'user'
+        default: 'corporate' // ✅ all users are now corporate
+
     },
-    lastLoginAt: {
-        type: Date
-    },
+    
+// ─── Corporate Fields ─────────────────────────────────────
+companyName: {
+    type: String,
+    default: ''
+},
+address: {
+    type: String,
+    default: ''
+},
+gstNumber: {
+    type: String,
+    default: ''
+},
+corporateId: {
+    type: String,
+    default: ''
+},
+username: {
+    type: String,
+    unique: true,
+    sparse: true
+},
+// ─────────────────────────────────────────────────────────
+lastLoginAt: {
+    type: Date
+},
+
     deviceInfo: {
         model: String,
         platform: String,
         version: String
     }
 }, { timestamps: true });
+
+
+// userSchema.pre('save', async function(next) {
+//     if (!this.isModified('password') || !this.password) return next();
+//     try {
+//         const salt = await bcrypt.genSalt(10);
+//         this.password = await bcrypt.hash(this.password, salt);
+//         next();
+//     } catch (err) {
+//         next(err);
+//     }
+// });
 
 // Hash password before saving
 userSchema.pre('save', async function() {

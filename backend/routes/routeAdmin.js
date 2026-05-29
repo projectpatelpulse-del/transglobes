@@ -10,6 +10,7 @@ const notificationController = require('../controllers/notificationController');
 const Corporate = require('../models/Corporate');
 const { verifyAdminToken, requireSupervisorRole, requireStrictAdmin } = require('../middlewares/authMiddlewareAdmin');
 const upload = require('../middlewares/uploadMiddleware');
+const vehicleController = require('../controllers/vehicleController'); // add this for vechile management
 
 // Unprotected routes
 router.post('/login', adminSignupController.login);
@@ -44,7 +45,12 @@ router.put('/drivers/:driverId/warn', requireStrictAdmin, adminController.warnDr
 router.delete('/drivers/:driverId', requireStrictAdmin, adminController.deleteDriver);
 
 // User management
-router.get('/users', requireSupervisorRole, adminController.getAllUsers);
+router.get('/users', requireStrictAdmin, adminController.getAllUsers);
+
+// ✅ NEW — Admin creates user account
+// router.post('/users/create', requireStrictAdmin, adminController.createUser);
+router.post('/users/create', requireStrictAdmin, (req, res) => adminController.createUser(req, res));
+
 router.put('/users/:userId', requireStrictAdmin, adminController.updateUserProfile);
 router.post('/users/:userId/suspend', requireStrictAdmin, (req, res, next) => {
   req.body.status = 'suspended';
@@ -73,6 +79,19 @@ router.get('/vehicles', requireSupervisorRole, adminController.getAllVehicles);
 router.post('/vehicles', requireStrictAdmin, adminController.createVehicle);
 router.put('/vehicles/:vehicleId/status', requireStrictAdmin, adminController.updateVehicleStatus);
 router.put('/vehicles/:vehicleId', requireStrictAdmin, adminController.updateVehicle);
+
+// Add this new Route in Vechile management after updation
+router.post('/vehicles/add',              requireStrictAdmin, vehicleController.addVehicle);
+router.get('/vehicles/list',             requireStrictAdmin, vehicleController.getAllVehicles);
+router.get('/vehicles/:id',              requireStrictAdmin, vehicleController.getVehicleById);
+router.put('/vehicles/:id',              requireStrictAdmin, vehicleController.updateVehicle);
+router.delete('/vehicles/:id',           requireStrictAdmin, vehicleController.deleteVehicle);
+router.put('/vehicles/:id/toggle',       requireStrictAdmin, vehicleController.toggleVehicle);
+router.put('/vehicles/:id/status',       requireStrictAdmin, vehicleController.updateVehicleStatus);
+router.post('/vehicles/:id/assign-route',requireStrictAdmin, vehicleController.assignRoute);
+router.put('/vehicles/:id/pricing',      requireStrictAdmin, vehicleController.updatePricing);
+router.get('/vehicles/:id/bookings',     requireStrictAdmin, vehicleController.getVehicleBookings);
+
 
 // Service Categories
 router.post('/categories', requireStrictAdmin, adminController.createServiceCategory);

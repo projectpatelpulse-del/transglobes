@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ItemsVerificationScreen extends ConsumerStatefulWidget {
   final BookingModel booking;
-  const ItemsVerificationScreen({Key? key, required this.booking}) : super(key: key);
+  const ItemsVerificationScreen({super.key, required this.booking});
 
   @override
   ConsumerState<ItemsVerificationScreen> createState() => _ItemsVerificationScreenState();
@@ -237,7 +237,7 @@ class _ItemsVerificationScreenState extends ConsumerState<ItemsVerificationScree
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Name', style: TextStyle(color: outlineColor, fontSize: 11)),
+                              const Text('Name', style: TextStyle(color: outlineColor, fontSize: 11)),
                               Text(b.transportName!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                             ],
                           ),
@@ -253,7 +253,7 @@ class _ItemsVerificationScreenState extends ConsumerState<ItemsVerificationScree
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Number', style: TextStyle(color: outlineColor, fontSize: 11)),
+                              const Text('Number', style: TextStyle(color: outlineColor, fontSize: 11)),
                               Text(b.transportNumber!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                             ],
                           ),

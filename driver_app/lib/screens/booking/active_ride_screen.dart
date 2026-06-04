@@ -667,7 +667,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
               ),
             ],
           ),
-        )).toList(),
+        )),
       ],
     );
   }
@@ -695,7 +695,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                 const SizedBox(width: 10),
                 Text(i['itemName']?.toString().toUpperCase() ?? '', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
               ]),
-            )).toList(),
+            )),
           ],
         ),
       ),
@@ -839,9 +839,9 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                     color: Colors.black,
                     border: Border(right: BorderSide(color: Colors.white.withOpacity(0.2))),
                   ),
-                  child: Column(
+                  child: const Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: const [
+                    children: [
                       Text("2", style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
                       Text("min", style: TextStyle(color: Colors.white, fontSize: 8)),
                     ],

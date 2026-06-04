@@ -54,8 +54,12 @@ class _RequestFormPageState extends State<RequestFormPage> {
 
   @override
   void dispose() {
-    for (var c in _locationControllers) c.dispose();
-    for (var f in _focusNodes) f.dispose();
+    for (var c in _locationControllers) {
+      c.dispose();
+    }
+    for (var f in _focusNodes) {
+      f.dispose();
+    }
     _weightController.dispose();
     _goodsTypeController.dispose();
     _mapController?.dispose();
@@ -117,7 +121,9 @@ class _RequestFormPageState extends State<RequestFormPage> {
   void _updateMapBounds(LogisticsProvider provider) {
     if (_mapController == null) return;
     List<LatLng> allPoints = [];
-    for (var s in provider.journeySegments) allPoints.addAll(s.points);
+    for (var s in provider.journeySegments) {
+      allPoints.addAll(s.points);
+    }
     if (allPoints.isEmpty) return;
 
     double minLat = allPoints.first.latitude;
@@ -412,7 +418,7 @@ class _RequestFormPageState extends State<RequestFormPage> {
     bool isLast = index == _locationControllers.length - 1;
     String label = isFirst
         ? 'STARTING POINT'
-        : (isLast ? 'FINAL DESTINATION' : 'TRANSIT HUB ${index}');
+        : (isLast ? 'FINAL DESTINATION' : 'TRANSIT HUB $index');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -539,8 +545,9 @@ class _RequestFormPageState extends State<RequestFormPage> {
       textEditingController: controller,
       focusNode: focusNode,
       optionsBuilder: (TextEditingValue textEditingValue) async {
-        if (textEditingValue.text.isEmpty)
+        if (textEditingValue.text.isEmpty) {
           return const Iterable<String>.empty();
+        }
         try {
           // On Web: uses backend proxy. On Android: calls Google directly.
           final baseUrl = kIsWeb
@@ -551,9 +558,10 @@ class _RequestFormPageState extends State<RequestFormPage> {
           final response = await http.get(url);
           if (response.statusCode == 200) {
             final data = json.decode(response.body);
-            if (data['status'] == 'OK')
+            if (data['status'] == 'OK') {
               return (data['predictions'] as List)
                   .map((p) => p['description'] as String);
+            }
           }
         } catch (_) {}
         return const Iterable<String>.empty();
@@ -602,7 +610,9 @@ class _RequestFormPageState extends State<RequestFormPage> {
   Widget _buildPremiumEstimateCard(NumberFormat format, bool isDesktop) {
     final provider = Provider.of<LogisticsProvider>(context);
     double totalKm = 0;
-    for (var s in provider.journeySegments) totalKm += s.distance;
+    for (var s in provider.journeySegments) {
+      totalKm += s.distance;
+    }
 
     return Container(
       decoration: BoxDecoration(

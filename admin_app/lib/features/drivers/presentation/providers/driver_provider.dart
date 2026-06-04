@@ -96,9 +96,9 @@ final filteredDriversProvider = Provider<List<Driver>>((ref) {
     data: (drivers) {
       return drivers.where((d) {
         bool statusMatch = true;
-        if (filter == DriverFilter.approved)
+        if (filter == DriverFilter.approved) {
           statusMatch = d.status == DriverStatus.active;
-        else if (filter == DriverFilter.pending)
+        } else if (filter == DriverFilter.pending)
           statusMatch = d.status == DriverStatus.pending;
         else if (filter == DriverFilter.suspended)
           statusMatch = d.status == DriverStatus.suspended;

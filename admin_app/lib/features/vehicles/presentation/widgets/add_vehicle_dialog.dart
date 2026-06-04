@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../providers/vehicle_provider.dart';
 import '../../domain/models/vehicle.dart';
 
@@ -13,25 +12,28 @@ class AddVehicleDialog extends ConsumerStatefulWidget {
 
 class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _plateController = TextEditingController();
-  final _vinController = TextEditingController();
-  final _makeController = TextEditingController();
+  final _vehicleNameController = TextEditingController();
+  final _brandController = TextEditingController();
   final _modelController = TextEditingController();
   final _yearController = TextEditingController();
+  final _numberPlateController = TextEditingController();
+  final _truckLoadCapacityController = TextEditingController();
+  final _pricePerKmController = TextEditingController();
+  final _loadingUnloadingChargesController = TextEditingController();
   
-  String _selectedCategory = 'Cab'; // Default
-  VehicleStatus _selectedStatus = VehicleStatus.active;
+  String _selectedCategory = 'car'; // Default
   bool _isSubmitting = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _plateController.dispose();
-    _vinController.dispose();
-    _makeController.dispose();
+    _vehicleNameController.dispose();
+    _brandController.dispose();
     _modelController.dispose();
     _yearController.dispose();
+    _numberPlateController.dispose();
+    _truckLoadCapacityController.dispose();
+    _pricePerKmController.dispose();
+    _loadingUnloadingChargesController.dispose();
     super.dispose();
   }
 
@@ -44,24 +46,31 @@ class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
       final repository = ref.read(vehicleRepositoryProvider);
       
       final success = await repository.createVehicle({
-        'name': _nameController.text,
-        'numberPlate': _plateController.text,
-        'make': _makeController.text,
+        'vehicleType': _selectedCategory,
+        'vehicleName': _vehicleNameController.text,
+        'brand': _brandController.text,
         'model': _modelController.text,
         'year': _yearController.text,
-        'vin': _vinController.text,
-        'type': _selectedCategory.toLowerCase(),
-        'status': _selectedStatus.name,
+        'numberPlate': _numberPlateController.text,
+        'truckLoadCapacity': _selectedCategory == 'truck'
+            ? (double.tryParse(_truckLoadCapacityController.text) ?? 0.0)
+            : 0.0,
+        'pricing': {
+          'pricePerKm': double.tryParse(_pricePerKmController.text) ?? 0.0,
+          'loadingUnloadingCharges': double.tryParse(_loadingUnloadingChargesController.text) ?? 0.0,
+        }
       });
       
       if (success) {
-        // Invalidate the vehicles provider to refresh the list
         ref.invalidate(vehiclesProvider);
         
         if (mounted) {
           Navigator.pop(context, true);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Vehicle added successfully')),
+            const SnackBar(
+              content: Text('Vehicle added successfully'),
+              backgroundColor: Color(0xFF10B981),
+            ),
           );
         }
       } else {
@@ -70,7 +79,10 @@ class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error adding vehicle: $e')),
+          SnackBar(
+            content: Text('Error adding vehicle: $e'),
+            backgroundColor: const Color(0xFFEF4444),
+          ),
         );
       }
     } finally {
@@ -116,15 +128,17 @@ class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
                 ),
               ),
               const SizedBox(height: 24),
-              _buildTextField(
-                controller: _nameController,
-                label: 'Vehicle Name (e.g. Toyota Camry)',
-                validator: (v) => v!.isEmpty ? 'Required' : null,
+              _buildDropdown<String>(
+                label: 'Vehicle Type',
+                value: _selectedCategory,
+                items: ['car', 'truck', 'bus'],
+                onChanged: (v) => setState(() => _selectedCategory = v!),
+                itemLabel: (v) => v.toUpperCase(),
               ),
               const SizedBox(height: 16),
               _buildTextField(
-                controller: _plateController,
-                label: 'Plate Number',
+                controller: _vehicleNameController,
+                label: 'Vehicle Name (e.g. Tata Ace)',
                 validator: (v) => v!.isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 16),
@@ -132,38 +146,82 @@ class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
                 children: [
                   Expanded(
                     child: _buildTextField(
-                      controller: _makeController,
-                      label: 'Make',
+                      controller: _brandController,
+                      label: 'Brand (e.g. Tata)',
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: _buildTextField(
                       controller: _modelController,
-                      label: 'Model',
+                      label: 'Model (e.g. Ace Gold)',
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              _buildTextField(
-                controller: _vinController,
-                label: 'VIN Number',
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildTextField(
+                      controller: _yearController,
+                      label: 'Year',
+                      keyboardType: TextInputType.number,
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _buildTextField(
+                      controller: _numberPlateController,
+                      label: 'Number Plate (e.g. DL02CD5679)',
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              _buildDropdown<String>(
-                label: 'Category',
-                value: _selectedCategory,
-                items: ['Cab', 'Truck', 'Bus'],
-                onChanged: (v) => setState(() => _selectedCategory = v!),
+              if (_selectedCategory == 'truck') ...[
+                const SizedBox(height: 16),
+                _buildTextField(
+                  controller: _truckLoadCapacityController,
+                  label: 'Truck Load Capacity (Tons)',
+                  keyboardType: TextInputType.number,
+                  validator: (v) => v!.isEmpty ? 'Required' : null,
+                ),
+              ],
+              const SizedBox(height: 24),
+              const Text(
+                'PRICING CONFIGURATION',
+                style: TextStyle(
+                  color: Color(0xFF135BEC),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
               ),
-              const SizedBox(height: 16),
-              _buildDropdown<VehicleStatus>(
-                label: 'Initial Status',
-                value: _selectedStatus,
-                items: VehicleStatus.values,
-                onChanged: (v) => setState(() => _selectedStatus = v!),
-                itemLabel: (v) => v.name.toUpperCase(),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildTextField(
+                      controller: _pricePerKmController,
+                      label: 'Price Per Km (₹)',
+                      keyboardType: TextInputType.number,
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _buildTextField(
+                      controller: _loadingUnloadingChargesController,
+                      label: 'Loading/Unloading Charges (₹)',
+                      keyboardType: TextInputType.number,
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 32),
               SizedBox(
@@ -206,6 +264,7 @@ class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,
+    TextInputType? keyboardType,
     String? Function(String?)? validator,
   }) {
     return Column(
@@ -219,6 +278,7 @@ class _AddVehicleDialogState extends ConsumerState<AddVehicleDialog> {
         TextFormField(
           controller: controller,
           validator: validator,
+          keyboardType: keyboardType,
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
             filled: true,

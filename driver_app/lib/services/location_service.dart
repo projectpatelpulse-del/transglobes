@@ -16,7 +16,7 @@ class LocationService {
       final endLng = end.longitude;
 
       final apiKey = AppConfig.googleMapsApiKey;
-      final baseUrl = AppConfig.apiBaseUrl;
+      const baseUrl = AppConfig.apiBaseUrl;
       final url = Uri.parse(
         '$baseUrl/maps/directions?origin=$startLat,$startLng&destination=$endLat,$endLng&key=$apiKey',
       );

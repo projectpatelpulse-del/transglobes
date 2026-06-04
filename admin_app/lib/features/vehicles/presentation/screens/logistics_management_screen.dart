@@ -113,7 +113,7 @@ class LogisticsManagementScreen extends ConsumerWidget {
                     ref.invalidate(logisticsVehiclesProvider);
                   }
                 },
-                activeColor: AppTheme.primaryColor,
+                activeThumbColor: AppTheme.primaryColor,
               ),
             ],
           ),

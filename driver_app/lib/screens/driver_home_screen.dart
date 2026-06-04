@@ -459,7 +459,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                           ),
                         ),
                         const SizedBox(height: 16),
-                        Text(
+                        const Text(
                           'Getting your location...',
                           style: TextStyle(
                             color: AppTheme.darkTextSecondary,
@@ -1097,7 +1097,7 @@ Widget _buildDrawer(ApiState<DriverProfileResponseModel> driverProfileState,
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16)),
-                      Text(
+                      const Text(
                         'Gold Member',
                         style: TextStyle(
                             color: AppTheme.earningsAmber,

@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/network/dio_provider.dart';
 import '../../../dashboard/data/models/request/revenue_analytics_request.dart';
 import '../../../dashboard/presentation/controllers/revenue_analytics_controller.dart';
+
+final transactionsProvider = FutureProvider<List<dynamic>>((ref) async {
+  final dio = ref.watch(dioProvider);
+  final response = await dio.get('admin/reports/transactions');
+  final data = response.data;
+  if (data is Map && data['transactions'] is List) {
+    return data['transactions'];
+  }
+  return [];
+});
+
 
 class FinanceScreen extends ConsumerWidget {
   const FinanceScreen({super.key});
@@ -26,7 +37,7 @@ class FinanceScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     _buildChartSection(data),
                     const SizedBox(height: 16),
-                    _buildTransactionTable(),
+                    _buildTransactionTable(context, ref),
                   ],
                 ),
               ),
@@ -404,7 +415,9 @@ class FinanceScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildTransactionTable() {
+  Widget _buildTransactionTable(BuildContext context, WidgetRef ref) {
+    final transactionsAsync = ref.watch(transactionsProvider);
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -421,33 +434,57 @@ class FinanceScreen extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const Text(
-                "View All",
-                style: TextStyle(
-                  color: Color(0xFF135BEC),
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
+              IconButton(
+                onPressed: () => ref.invalidate(transactionsProvider),
+                icon: const Icon(Icons.refresh, color: Color(0xFF135BEC), size: 20),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          _buildTransactionItem(
-            icon: Icons.local_taxi,
-            id: "TRX-99281",
-            desc: "Cab Service • Today, 2:45 PM",
-            amount: "+\$24.50",
-            status: "Success",
-            statusColor: const Color(0xFF10B981),
-          ),
-          const SizedBox(height: 12),
-          _buildTransactionItem(
-            icon: Icons.local_shipping,
-            id: "TRX-99275",
-            desc: "Truck Delivery • Today, 1:12 PM",
-            amount: "+\$142.00",
-            status: "Pending",
-            statusColor: const Color(0xFFF59E0B),
+          transactionsAsync.when(
+            data: (list) {
+              if (list.isEmpty) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'No settlements found.',
+                      style: TextStyle(color: Colors.white60),
+                    ),
+                  ),
+                );
+              }
+              return ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: list.length > 5 ? 5 : list.length, // Show up to 5 recent
+                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final trx = list[index] as Map<String, dynamic>;
+                  final method = trx['paymentMethod']?.toString() ?? 'UPI';
+                  final amount = trx['amount'] ?? 0;
+                  final status = trx['status']?.toString() ?? 'Success';
+                  final trxId = trx['_id']?.toString() ?? 'TRX-RAW';
+                  final isSuccess = status.toLowerCase() == 'success';
+
+                  return _buildTransactionItem(
+                    icon: method.toLowerCase().contains('truck') || method.toLowerCase().contains('logistics') 
+                        ? Icons.local_shipping
+                        : Icons.local_taxi,
+                    id: trxId.length > 10 ? 'TRX-${trxId.substring(trxId.length - 8).toUpperCase()}' : trxId,
+                    desc: '$method • ${trx['createdAt'] != null ? trx['createdAt'].toString().substring(0, 10) : 'Today'}',
+                    amount: '₹$amount',
+                    status: status.toUpperCase(),
+                    statusColor: isSuccess ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+                  );
+                },
+              );
+            },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Text(
+              'Failed to load transactions: $e',
+              style: const TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),

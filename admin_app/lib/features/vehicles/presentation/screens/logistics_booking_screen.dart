@@ -561,7 +561,7 @@ class LogisticsBookingScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        )).toList(),
+                        )),
                       ]),
                     ],
                     const SizedBox(height: 24),
@@ -953,7 +953,7 @@ class LogisticsBookingScreen extends ConsumerWidget {
               leading: const Icon(Icons.train, color: AppTheme.primaryColor),
               title: Text(s, style: const TextStyle(color: Colors.white, fontSize: 14)),
               trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.white24),
-            )).toList(),
+            )),
           ],
         ),
       ),
@@ -1053,7 +1053,7 @@ class LogisticsBookingScreen extends ConsumerWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.person_off_outlined, color: Colors.white60, size: 48),
-                              const SizedBox(height: 16),
+                              SizedBox(height: 16),
                               Text('No active drivers found',
                                 style: TextStyle(color: Colors.white60)),
                             ],
@@ -1477,7 +1477,7 @@ class LogisticsBookingScreen extends ConsumerWidget {
                 const Text('Mode of Transport', style: TextStyle(color: Colors.white60, fontSize: 11, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: mode,
+                  initialValue: mode,
                   dropdownColor: AppTheme.surfaceColorDark,
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(

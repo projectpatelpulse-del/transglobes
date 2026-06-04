@@ -53,7 +53,7 @@ class DriverApp extends ConsumerWidget {
             // Check if backend data is complete
             return ref.watch(isOnboardingCompleteProvider).when(
                   data: (isComplete) =>
-                      isComplete ? MainShell() : const OnboardingScreen(),
+                      isComplete ? const MainShell() : const OnboardingScreen(),
                   loading: () => const Scaffold(
                     body: Center(
                       child:
@@ -67,14 +67,14 @@ class DriverApp extends ConsumerWidget {
                   },
                 );
           }
-          return AuthScreen();
+          return const AuthScreen();
         },
         loading: () => const Scaffold(
           body: Center(
             child: CircularProgressIndicator(color: AppTheme.neonGreen),
           ),
         ),
-        error: (err, stack) => AuthScreen(),
+        error: (err, stack) => const AuthScreen(),
       ),
     );
   }

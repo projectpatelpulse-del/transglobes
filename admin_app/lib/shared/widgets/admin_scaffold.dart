@@ -45,6 +45,8 @@ class AdminScaffold extends ConsumerWidget {
     if (location.startsWith('/supervisor')) return 14;
     if (location.startsWith('/pricing')) return 15;
     if (location.startsWith('/bookings')) return 16;
+    if (location.startsWith('/finance')) return 17;
+    if (location.startsWith('/services')) return 18;
     return 0; // Dashboard
   }
 
@@ -100,6 +102,12 @@ class AdminScaffold extends ConsumerWidget {
         break;
       case 16:
         context.go('/bookings');
+        break;
+      case 17:
+        context.go('/finance');
+        break;
+      case 18:
+        context.go('/services');
         break;
     }
   }
@@ -372,6 +380,18 @@ class AdminScaffold extends ConsumerWidget {
                   onTap: () => _onItemTapped(10, context),
                 ),
                 _SidebarItem(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: 'Finance & Settlements',
+                  isSelected: currentIndex == 17,
+                  onTap: () => _onItemTapped(17, context),
+                ),
+                _SidebarItem(
+                  icon: Icons.alt_route_outlined,
+                  title: 'Services, Routes & Shifts',
+                  isSelected: currentIndex == 18,
+                  onTap: () => _onItemTapped(18, context),
+                ),
+                _SidebarItem(
                   icon: Icons.admin_panel_settings,
                   title: 'Super Admin',
                   isSelected: currentIndex == 11,
@@ -579,10 +599,20 @@ class AdminScaffold extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.account_balance_wallet_outlined,
                       color: AppTheme.textMutedLight),
-                  title: const Text('Finance & Pricing',
+                  title: const Text('Finance & Settlements',
                       style: TextStyle(color: Colors.white)),
                   onTap: () {
                     context.go('/finance');
+                    Navigator.pop(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.alt_route_outlined,
+                      color: AppTheme.textMutedLight),
+                  title: const Text('Services, Routes & Shifts',
+                      style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    context.go('/services');
                     Navigator.pop(context);
                   },
                 ),

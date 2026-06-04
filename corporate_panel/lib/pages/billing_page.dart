@@ -93,7 +93,7 @@ class _BillingPageState extends State<BillingPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
-              value: selectedFormat,
+              initialValue: selectedFormat,
               items: ['pdf', 'excel'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))).toList(),
               onChanged: (val) => selectedFormat = val!,
               decoration: const InputDecoration(labelText: 'Format'),

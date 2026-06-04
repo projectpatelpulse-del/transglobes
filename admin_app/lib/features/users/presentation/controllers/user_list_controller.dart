@@ -17,6 +17,19 @@ class UserListController extends StateNotifier<AsyncValue<UserListResponse>> {
       _ref.read(adminUserRepositoryProvider).getUsers(request)
     );
   }
+
+  void removeUser(String userId) {
+    final currentData = state.value;
+    if (currentData != null) {
+      final updatedUsers = currentData.users.where((u) => u.userId != userId).toList();
+      state = AsyncValue.data(
+        UserListResponse(
+          users: updatedUsers,
+          pagination: currentData.pagination,
+        ),
+      );
+    }
+  }
 }
 
 final userListControllerProvider = 

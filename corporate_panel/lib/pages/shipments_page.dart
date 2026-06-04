@@ -284,8 +284,9 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
 
   Widget _buildStatusBadge(String status) {
     Color color = Colors.orange;
-    if (status.contains('Approved') || status.contains('Delivered'))
+    if (status.contains('Approved') || status.contains('Delivered')) {
       color = Colors.green;
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

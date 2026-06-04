@@ -20,6 +20,8 @@ import '../../features/pricing/presentation/screens/pricing_screen.dart';
 import '../../features/supervisor/presentation/screens/supervisor_screen.dart';
 import '../../features/bookings/presentation/screens/bookings_queue_screen.dart';
 import '../../shared/screens/cms_content_screen.dart';
+import '../../features/settings/presentation/screens/services_routes_shifts_screen.dart';
+
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'root',
@@ -173,7 +175,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/services',
             builder: (context, state) =>
-                const Center(child: Text('Services & Routes')),
+                const ServicesRoutesShiftsScreen(),
           ),
           GoRoute(
             path: '/bookings',

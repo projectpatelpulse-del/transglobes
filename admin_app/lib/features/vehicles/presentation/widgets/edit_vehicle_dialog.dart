@@ -299,7 +299,7 @@ class _EditVehicleDialogState extends ConsumerState<EditVehicleDialog> {
       ),
       value: value,
       onChanged: onChanged,
-      activeColor: const Color(0xFF135BEC),
+      activeThumbColor: const Color(0xFF135BEC),
       inactiveTrackColor: const Color(0xFF1E293B),
       contentPadding: EdgeInsets.zero,
     );

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:driver_app/utils/id_generator.dart';
 import 'package:driver_app/services/socket_service.dart';
-import 'package:driver_app/services/auth_service.dart';
 import 'package:driver_app/services/driver_service.dart';
 import 'dart:async';
 

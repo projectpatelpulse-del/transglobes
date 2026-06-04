@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import '../../domain/models/vehicle.dart';
 import '../../data/repositories/vehicle_repository.dart';
 
@@ -9,12 +10,35 @@ final vehicleRepositoryProvider = Provider<VehicleRepository>((ref) {
   return VehicleRepository(dio);
 });
 
-final vehiclesProvider = FutureProvider<List<Vehicle>>((ref) async {
+class VehiclesNotifier extends StateNotifier<AsyncValue<List<Vehicle>>> {
+  final VehicleRepository _repository;
+
+  VehiclesNotifier(this._repository) : super(const AsyncValue.loading()) {
+    loadVehicles();
+  }
+
+  Future<void> loadVehicles() async {
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() => _repository.getVehicles());
+  }
+
+  void removeVehicle(String vehicleId) {
+    final currentList = state.value;
+    if (currentList != null) {
+      state = AsyncValue.data(
+        currentList.where((v) => v.id != vehicleId).toList(),
+      );
+    }
+  }
+}
+
+final vehiclesProvider =
+    StateNotifierProvider<VehiclesNotifier, AsyncValue<List<Vehicle>>>((ref) {
   final repository = ref.watch(vehicleRepositoryProvider);
-  return repository.getVehicles();
+  return VehiclesNotifier(repository);
 });
 
-enum VehicleFilter { all, cab, truck, bus }
+enum VehicleFilter { all, car, truck, bus }
 enum InsuranceFilter { all, valid, expiringSoon, expired }
 
 class VehicleFilterNotifier extends Notifier<VehicleFilter> {
@@ -97,10 +121,10 @@ final filteredVehiclesProvider = Provider<List<Vehicle>>((ref) {
     data: (vehicles) {
       return vehicles.where((v) {
         bool typeMatch = false;
-        if (filter == VehicleFilter.all)
+        if (filter == VehicleFilter.all) {
           typeMatch = true;
-        else if (filter == VehicleFilter.cab)
-          typeMatch = v.type == VehicleType.cab;
+        } else if (filter == VehicleFilter.car)
+          typeMatch = v.type == VehicleType.car;
         else if (filter == VehicleFilter.truck)
           typeMatch = v.type == VehicleType.truck;
         else if (filter == VehicleFilter.bus)

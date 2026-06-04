@@ -9,7 +9,6 @@ import '../screens/booking/bookings_screen.dart';
 import '../screens/earnings/earnings_screen.dart';
 import '../screens/chat/chat_screen.dart';
 import '../screens/profile/profile_screen.dart';
-import '../screens/wallet/wallet_screen.dart';
 import '../screens/notifications/notifications_screen.dart';
 import '../providers/booking_provider.dart';
 import '../services/socket_service.dart';

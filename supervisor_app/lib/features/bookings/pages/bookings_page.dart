@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../providers/supervisor_data_provider.dart';
 import '../../../shared/widgets/responsive_layout.dart';
 import 'booking_detail_page.dart';

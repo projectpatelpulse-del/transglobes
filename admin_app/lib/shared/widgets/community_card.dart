@@ -82,7 +82,7 @@ class CommunityCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailingAction != null) trailingAction!,
+              ?trailingAction,
             ],
           ),
           const SizedBox(height: 20),

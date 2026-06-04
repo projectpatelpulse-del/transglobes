@@ -71,7 +71,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: DataTable(
-            headingRowColor: MaterialStateProperty.all(AppTheme.primaryBlue.withOpacity(0.05)),
+            headingRowColor: WidgetStateProperty.all(AppTheme.primaryBlue.withOpacity(0.05)),
             columns: const [
               DataColumn(label: Text('ID')),
               DataColumn(label: Text('NAME')),

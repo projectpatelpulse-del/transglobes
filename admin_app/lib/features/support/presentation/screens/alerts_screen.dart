@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/notification_provider.dart';
-import '../../../../core/theme/app_theme.dart';
 import 'chat_screen.dart';
 
 class AlertsScreen extends ConsumerStatefulWidget {

@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
@@ -12,7 +11,6 @@ import 'pages/login_page.dart';
 import 'firebase_options.dart';
 import 'pages/dashboard_page.dart';
 
-import 'pages/profile_page.dart';
 
 void main() {
   runZonedGuarded(() async {

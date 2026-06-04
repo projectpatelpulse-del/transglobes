@@ -248,7 +248,7 @@ class _DriverCard extends ConsumerWidget {
               Navigator.pop(context);
               
               final scaffoldMessenger = ScaffoldMessenger.of(context);
-              final success = await ref.read(driversProvider.notifier).warnDriver(driver.driverId!, reason);
+              final success = await ref.read(driversProvider.notifier).warnDriver(driver.driverId, reason);
               if (success) {
                 scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Warning sent to driver successfully.')));
               } else {

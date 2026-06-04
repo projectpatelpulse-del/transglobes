@@ -1,7 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:state_notifier/state_notifier.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/network/api_state.dart';
 import '../repositories/driver_repository.dart';
 import '../models/response/driver_profile_response.dart';

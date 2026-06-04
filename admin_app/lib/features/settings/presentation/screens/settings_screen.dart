@@ -564,7 +564,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeColor: const Color(0xFF135BEC),
+            activeThumbColor: const Color(0xFF135BEC),
             activeTrackColor: const Color(0xFF135BEC).withOpacity(0.4),
             inactiveThumbColor: const Color(0xFF94A3B8),
             inactiveTrackColor: const Color(0xFF1E293B),

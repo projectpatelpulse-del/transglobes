@@ -347,7 +347,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Row(
       children: [
-        Icon(Icons.description_outlined,
+        const Icon(Icons.description_outlined,
             color: AppTheme.darkTextSecondary, size: 20),
         const SizedBox(width: 10),
         Expanded(
@@ -392,7 +392,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return ListTile(
       leading: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: color, size: 18)),
       title: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-      trailing: Switch(value: value, onChanged: onChanged, activeColor: color),
+      trailing: Switch(value: value, onChanged: onChanged, activeThumbColor: color),
     );
   }
 

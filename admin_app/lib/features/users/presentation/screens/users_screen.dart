@@ -10,6 +10,7 @@ import '../../../../shared/widgets/network_avatar.dart';
 import '../controllers/user_list_controller.dart';
 import '../../data/models/request/user_list_request.dart';
 import '../../data/models/response/user_list_response.dart';
+import 'user_form_screen.dart';
 
 class UsersScreen extends ConsumerStatefulWidget {
   const UsersScreen({super.key});
@@ -81,10 +82,23 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 padding: const EdgeInsets.all(16.0),
                 child: _buildSearchField(),
               ),
-            _buildFilterChips(currentFilter),
+            // _buildFilterChips(currentFilter),
             Expanded(
               child: usersAsync.when(
                 data: (response) {
+                  final searchQuery = ref.watch(userSearchProvider).toLowerCase();
+                  final filteredUsers = response.users.where((user) {
+                    final matchesSearch = user.name.toLowerCase().contains(searchQuery) ||
+                        user.email.toLowerCase().contains(searchQuery) ||
+                        user.phone.toLowerCase().contains(searchQuery);
+
+                    bool matchesFilter = true;
+                    if (currentFilter == UserFilter.active) {
+                      matchesFilter = user.status == 'active';
+                    }
+                    return matchesSearch && matchesFilter;
+                  }).toList();
+
                   return RefreshIndicator(
                     onRefresh: () async {
                       await ref.read(userListControllerProvider.notifier).getUsers(UserListRequest());
@@ -95,7 +109,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                         vertical: 8,
                       ),
                       children: [
-                        if (response.users.isEmpty)
+                        if (filteredUsers.isEmpty)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 32),
                             child: Center(
@@ -108,7 +122,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                             ),
                           )
                         else
-                          ...response.users.map(
+                          ...filteredUsers.map(
                             (user) => Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _buildUserCard(user),
@@ -246,6 +260,19 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     );
   }
 
+  String _formatJoinedDate(String rawDate) {
+    if (rawDate.isEmpty) return 'N/A';
+    try {
+      final dt = DateTime.parse(rawDate).toLocal();
+      return DateFormat('dd MMM yyyy, hh:mm a').format(dt);
+    } catch (e) {
+      if (rawDate.length >= 10) {
+        return rawDate.substring(0, 10);
+      }
+      return rawDate;
+    }
+  }
+
   void _showUserDetails(BuildContext context, UserData user) {
     showModalBottomSheet(
       context: context,
@@ -375,7 +402,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                           ),
                         ),
                         Text(
-                          user.joinedAt,
+                          _formatJoinedDate(user.joinedAt),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
@@ -395,10 +422,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                         ),
                       ),
                       onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Manage ${user.name}')),
+                        Navigator.pop(context); // Close bottom sheet
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => UserFormScreen(userId: user.userId),
+                          ),
                         );
-                        Navigator.pop(context);
                       },
                       child: const Text(
                         'Manage User Details',

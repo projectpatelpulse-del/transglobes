@@ -5,7 +5,6 @@ import '../../core/app_router.dart';
 import '../../features/driver/controllers/driver_providers.dart';
 import '../../core/network/api_state.dart';
 import '../../features/driver/models/response/earnings_pagination_model.dart';
-import '../../features/driver/models/response/driver_wallet_response.dart';
 
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});

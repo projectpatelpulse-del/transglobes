@@ -47,14 +47,16 @@ class LogisticsProvider with ChangeNotifier {
 
   // Web needs backend proxy to avoid CORS. Android/iOS can call Google directly.
   static String get _geocodeBaseUrl {
-    if (kIsWeb)
+    if (kIsWeb) {
       return '$baseUrl/maps/geocode';
+    }
     return 'https://maps.googleapis.com/maps/api/geocode/json';
   }
 
   static String get _directionsBaseUrl {
-    if (kIsWeb)
+    if (kIsWeb) {
       return '$baseUrl/maps/directions';
+    }
     return 'https://maps.googleapis.com/maps/api/directions/json';
   }
 

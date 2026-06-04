@@ -25,6 +25,7 @@ class UserData {
   final String status;
   final int totalRides;
   final String joinedAt;
+  final bool isFraudulent;
 
   UserData({
     required this.userId,
@@ -34,17 +35,19 @@ class UserData {
     required this.status,
     required this.totalRides,
     required this.joinedAt,
+    this.isFraudulent = false,
   });
 
   factory UserData.fromJson(Map<String, dynamic> json) {
     return UserData(
-      userId: json['userId'] ?? '',
+      userId: json['userId'] ?? json['_id'] ?? '',
       name: json['name'] ?? '',
-      phone: json['phone'] ?? '',
+      phone: json['phone'] ?? json['mobileNumber'] ?? '',
       email: json['email'] ?? '',
       status: json['status'] ?? '',
       totalRides: json['totalRides'] ?? 0,
-      joinedAt: json['joinedAt'] ?? '',
+      joinedAt: json['joinedAt'] ?? json['createdAt'] ?? '',
+      isFraudulent: json['isFraudulent'] ?? false,
     );
   }
 }

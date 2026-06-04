@@ -7,9 +7,9 @@ class VehicleRepository {
 
   Future<List<Vehicle>> getVehicles() async {
     try {
-      final response = await _dio.get('admin/vehicles');
+      final response = await _dio.get('admin/vehicles/list');
       if (response.statusCode == 200) {
-        final List<dynamic> vehiclesData = response.data['vehicles'];
+        final List<dynamic> vehiclesData = response.data['data'];
         return vehiclesData.map((json) => Vehicle.fromMap(json)).toList();
       }
       return [];
@@ -21,8 +21,8 @@ class VehicleRepository {
 
   Future<bool> createVehicle(Map<String, dynamic> data) async {
     try {
-      final response = await _dio.post('admin/vehicles', data: data);
-      return response.statusCode == 201;
+      final response = await _dio.post('admin/vehicles/add', data: data);
+      return response.statusCode == 201 || response.statusCode == 200 || response.data?['success'] == true;
     } catch (e) {
       print('Error creating vehicle: $e');
       return false;
@@ -35,6 +35,16 @@ class VehicleRepository {
       return response.statusCode == 200;
     } catch (e) {
       print('Error updating vehicle: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteVehicle(String id) async {
+    try {
+      final response = await _dio.delete('admin/vehicles/$id');
+      return response.statusCode == 200 || response.data?['success'] == true;
+    } catch (e) {
+      print('Error deleting vehicle: $e');
       return false;
     }
   }

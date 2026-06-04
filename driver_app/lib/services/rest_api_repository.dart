@@ -81,7 +81,7 @@ class RestApiRepository {
       'isOnline': isOnline,
       if (status != null) 'status': status,
     });
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   // --- BOOKING ACTIONS ---
@@ -95,7 +95,7 @@ class RestApiRepository {
 
   Future<ApiResponse<void>> acceptBooking(String bookingId) async {
     final response = await _api.patch('/booking/$bookingId/accept', {});
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   /// Cab ride (History) — first driver to accept wins
@@ -112,7 +112,7 @@ class RestApiRepository {
         if (fare != null) 'fare': fare,
       },
     );
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   Future<ApiResponse<void>> rejectCabRide(String rideId, String driverId) async {
@@ -121,7 +121,7 @@ class RestApiRepository {
       '/ride/rides/$rideId/reject',
       {'driverId': driverId},
     );
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 
   Future<ApiResponse<void>> updateBookingStatus(
@@ -135,7 +135,7 @@ class RestApiRepository {
       final response = await _api.patch('/logistics-bookings/$bookingId/status', {
         'status': backendStatus,
       });
-      return ApiResponse<void>.fromJson(response, (_) => null);
+      return ApiResponse<void>.fromJson(response, (_) {});
     } else {
       final response = await _api.putWithFallback(
         '/rides/$bookingId/status',
@@ -144,7 +144,7 @@ class RestApiRepository {
           'status': status,
         },
       );
-      return ApiResponse<void>.fromJson(response, (_) => null);
+      return ApiResponse<void>.fromJson(response, (_) {});
     }
   }
 
@@ -156,7 +156,7 @@ class RestApiRepository {
         'status': 'delivered',
         'actualFare': actualFare,
       });
-      return ApiResponse<void>.fromJson(response, (_) => null);
+      return ApiResponse<void>.fromJson(response, (_) {});
     } else {
       final response = await _api.putWithFallback(
         '/rides/$bookingId/complete',
@@ -166,7 +166,7 @@ class RestApiRepository {
           'actualFare': actualFare,
         },
       );
-      return ApiResponse<void>.fromJson(response, (_) => null);
+      return ApiResponse<void>.fromJson(response, (_) {});
     }
   }
 
@@ -197,6 +197,6 @@ class RestApiRepository {
       'longitude': lng,
       if (heading != null) 'heading': heading,
     });
-    return ApiResponse<void>.fromJson(response, (_) => null);
+    return ApiResponse<void>.fromJson(response, (_) {});
   }
 }

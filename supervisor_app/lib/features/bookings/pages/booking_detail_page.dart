@@ -19,7 +19,7 @@ class BookingDetailPage extends StatefulWidget {
 class _BookingDetailPageState extends State<BookingDetailPage> {
   late String _selectedMode;
   int _helperCount = 0;
-  List<Map<String, dynamic>> _segments = [];
+  final List<Map<String, dynamic>> _segments = [];
   final List<String> _modes = ['Truck', 'Mini Truck', 'Pickup', 'Train', 'Bike'];
   
   final _basePriceController = TextEditingController();
@@ -363,7 +363,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
             ),
             const SizedBox(height: 24),
             DropdownButtonFormField<String>(
-              value: _selectedMode,
+              initialValue: _selectedMode,
               decoration: const InputDecoration(labelText: 'Transport Mode', prefixIcon: Icon(LucideIcons.truck, size: 20)),
               items: _modes.map((String mode) {
                 return DropdownMenuItem(value: mode, child: Text(mode));
@@ -424,7 +424,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
                 ),
               )
             else
-              ..._segments.asMap().entries.map((entry) => _buildSegmentForm(entry.key, entry.value)).toList(),
+              ..._segments.asMap().entries.map((entry) => _buildSegmentForm(entry.key, entry.value)),
             
             if (_segments.isNotEmpty) ...[
                const SizedBox(height: 24),
@@ -516,7 +516,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: segment['mode'] ?? 'Road',
+            initialValue: segment['mode'] ?? 'Road',
             decoration: const InputDecoration(labelText: 'Mode', contentPadding: EdgeInsets.symmetric(horizontal: 12)),
             items: ['Road', 'Rail', 'Air'].map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
             onChanged: (val) {

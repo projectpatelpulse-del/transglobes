@@ -12,7 +12,7 @@ class EarningsDashboard extends ConsumerWidget {
     final vehicleType = ref.watch(vehicleTypeProvider);
     final selectedSub = ref.watch(selectedSubVehicleProvider);
     final currentOption = vehicleType.subOptions.where((o) => o.id == selectedSub).firstOrNull ?? 
-                         (vehicleType.subOptions.isNotEmpty ? vehicleType.subOptions.first : vehicleType.subOptions.firstWhere((_) => true, orElse: () => vehicleType.subOptions.isEmpty ? VehicleOption(id: 'default', name: 'Standard', description: '', icon: Icons.minor_crash, basefare: '', perKm: '', color: Colors.blue) : vehicleType.subOptions.first));
+                         (vehicleType.subOptions.isNotEmpty ? vehicleType.subOptions.first : vehicleType.subOptions.firstWhere((_) => true, orElse: () => vehicleType.subOptions.isEmpty ? const VehicleOption(id: 'default', name: 'Standard', description: '', icon: Icons.minor_crash, basefare: '', perKm: '', color: Colors.blue) : vehicleType.subOptions.first));
     
     // Simpler fallback
     final safeOption = vehicleType.subOptions.isEmpty 
@@ -251,9 +251,9 @@ class EarningsDashboard extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          Row(
+          const Row(
             children: [
-              const Text(
+              Text(
                 'This Week',
                 style: TextStyle(
                   color: AppTheme.darkTextSecondary,
@@ -261,7 +261,7 @@ class EarningsDashboard extends ConsumerWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const Spacer(),
+              Spacer(),
               Text(
                 '₹14,280',
                 style: TextStyle(

@@ -62,9 +62,9 @@ final filteredUsersProvider = Provider<List<AppUser>>((ref) {
     data: (users) {
       return users.where((u) {
         bool typeMatch = true;
-        if (filter == UserFilter.personal)
+        if (filter == UserFilter.personal) {
           typeMatch = u.type == UserType.personal;
-        else if (filter == UserFilter.business)
+        } else if (filter == UserFilter.business)
           typeMatch = u.type == UserType.business;
         else if (filter == UserFilter.active)
           typeMatch = u.status == UserStatus.active;

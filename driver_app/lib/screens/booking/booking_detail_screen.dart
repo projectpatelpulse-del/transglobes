@@ -178,11 +178,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
-              const Icon(Icons.train_rounded, color: AppTheme.neonGreen, size: 24),
-              const SizedBox(width: 12),
-              const Text('DISPATCH INSTRUCTION', 
+              Icon(Icons.train_rounded, color: AppTheme.neonGreen, size: 24),
+              SizedBox(width: 12),
+              Text('DISPATCH INSTRUCTION', 
                 style: TextStyle(color: AppTheme.neonGreen, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
             ],
           ),
@@ -221,11 +221,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(booking.userName, style: const TextStyle(color: AppTheme.darkTextPrimary, fontSize: 18, fontWeight: FontWeight.w800)),
-                Row(
+                const Row(
                   children: [
-                    const Icon(Icons.star, color: AppTheme.earningsAmber, size: 14),
-                    const SizedBox(width: 4),
-                    const Text('4.8 • 120 Trips', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12)),
+                    Icon(Icons.star, color: AppTheme.earningsAmber, size: 14),
+                    SizedBox(width: 4),
+                    Text('4.8 • 120 Trips', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12)),
                   ],
                 ),
               ],

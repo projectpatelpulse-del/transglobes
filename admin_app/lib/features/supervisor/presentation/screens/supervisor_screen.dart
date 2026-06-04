@@ -1391,7 +1391,7 @@ class _SupervisorBookingDetailState
                         ),
                         const SizedBox(height: 8),
                         DropdownButtonFormField<String>(
-                          value: _vehicleType,
+                          initialValue: _vehicleType,
                           dropdownColor: Colors.white,
                           decoration: _inputDecoration('Transport Mode'),
                           items: _modes
@@ -1722,7 +1722,7 @@ class _SupervisorBookingDetailState
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: seg['mode'] as String,
+            initialValue: seg['mode'] as String,
             dropdownColor: Colors.white,
             decoration: _inputDecoration('Mode'),
             items: _modes

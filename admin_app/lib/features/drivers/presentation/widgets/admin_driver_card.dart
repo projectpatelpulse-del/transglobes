@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/driver_model.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/network_avatar.dart';
+import '../controllers/driver_providers.dart';
+import '../controllers/driver_list_controller.dart';
 
-class AdminDriverCard extends StatelessWidget {
+class AdminDriverCard extends ConsumerWidget {
   final Driver driver;
   final VoidCallback onViewProfile;
 
@@ -15,7 +17,7 @@ class AdminDriverCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final formatCurrency = NumberFormat.currency(
       symbol: '\$',
       decimalDigits: 2,
@@ -218,12 +220,150 @@ class AdminDriverCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+                        label: const Text('Warn', style: TextStyle(color: Colors.orange)),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.orange),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        onPressed: () => _showWarnDialog(context, ref),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: Icon(
+                          driver.status == DriverStatus.suspended ? Icons.lock_open : Icons.lock,
+                          color: driver.status == DriverStatus.suspended ? Colors.green : Colors.red,
+                        ),
+                        label: Text(
+                          driver.status == DriverStatus.suspended ? 'Activate' : 'Suspend',
+                          style: TextStyle(
+                            color: driver.status == DriverStatus.suspended ? Colors.green : Colors.red,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color: driver.status == DriverStatus.suspended ? Colors.green : Colors.red,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        onPressed: () => _toggleBlock(context, ref),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _showWarnDialog(BuildContext context, WidgetRef ref) async {
+    final reasonCtrl = TextEditingController();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Issue Warning to Driver'),
+        content: TextField(
+          controller: reasonCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Reason for Warning',
+            hintText: 'e.g. Repeated ride cancellations or late arrivals',
+          ),
+          maxLines: 3,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+            child: const Text('Send Warning'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || reasonCtrl.text.trim().isEmpty) return;
+    try {
+      final repo = ref.read(adminDriverRepositoryProvider);
+      final success = await repo.warnDriver(driver.id, reasonCtrl.text.trim());
+      if (success && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Warning sent to driver successfully!'), backgroundColor: Colors.orange),
+        );
+        ref.invalidate(driverListControllerProvider);
+      } else if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to send warning.'), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleBlock(BuildContext context, WidgetRef ref) async {
+    final isSuspended = driver.status == DriverStatus.suspended;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isSuspended ? 'Activate Driver' : 'Suspend Driver'),
+        content: Text(
+          isSuspended
+              ? 'Are you sure you want to activate ${driver.name}?'
+              : 'Are you sure you want to suspend/block ${driver.name} from the platform?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: isSuspended ? Colors.green : Colors.red),
+            child: Text(isSuspended ? 'Activate' : 'Suspend'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      final repo = ref.read(adminDriverRepositoryProvider);
+      final success = await repo.blockDriver(driver.id, !isSuspended);
+      if (success && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(isSuspended ? 'Driver activated successfully!' : 'Driver suspended successfully!'),
+            backgroundColor: isSuspended ? Colors.green : Colors.red,
+          ),
+        );
+        ref.invalidate(driverListControllerProvider);
+      } else if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to update driver status.'), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   Widget _buildBadge(String label, Color bgColor, Color textColor, {IconData? icon}) {

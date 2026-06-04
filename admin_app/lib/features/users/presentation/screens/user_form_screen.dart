@@ -1,40 +1,111 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/network/dio_provider.dart';
 
-class UserFormScreen extends StatefulWidget {
+class UserFormScreen extends ConsumerStatefulWidget {
   final String? userId;
   const UserFormScreen({super.key, this.userId});
 
   @override
-  State<UserFormScreen> createState() => _UserFormScreenState();
+  ConsumerState<UserFormScreen> createState() => _UserFormScreenState();
 }
 
-class _UserFormScreenState extends State<UserFormScreen> {
+class _UserFormScreenState extends ConsumerState<UserFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
   String _userType = 'Personal';
+  bool _isLoading = false;
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  void _submitForm() {
-    if (_formKey.currentState!.validate()) {
-      // Process data
+  Future<void> _submitForm() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (widget.userId != null) {
+      // For Edit mode, keep the existing update user feedback
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${widget.userId == null ? 'Adding' : 'Updating'} User...'),
+        const SnackBar(
+          content: Text('Updating User...'),
           backgroundColor: AppTheme.success,
         ),
       );
       context.pop();
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final dio = ref.read(dioProvider);
+      final response = await dio.post(
+        'user/auth/register',
+        data: {
+          'name': _nameController.text.trim(),
+          'email': _emailController.text.trim(),
+          'mobileNumber': _phoneController.text.trim(),
+          'password': _passwordController.text,
+        },
+      );
+
+      if (mounted) {
+        if (response.data != null && response.data['success'] == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('User created successfully!'),
+              backgroundColor: AppTheme.success,
+            ),
+          );
+          context.pop(true); // Return true to indicate successful creation
+        } else {
+          final errorMsg = response.data?['message'] ?? 'Failed to create user';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errorMsg),
+              backgroundColor: AppTheme.danger,
+            ),
+          );
+        }
+      }
+    } on DioException catch (e) {
+      if (mounted) {
+        final errorMsg = e.response?.data?['message'] ?? 'An error occurred. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg),
+            backgroundColor: AppTheme.danger,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: AppTheme.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -131,43 +202,61 @@ class _UserFormScreenState extends State<UserFormScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Account Type',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
+                  if (widget.userId == null) ...[
+                    _buildTextField(
+                      label: 'Password',
+                      controller: _passwordController,
+                      hint: 'Enter password (min 6 characters)',
+                      obscureText: true,
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'Please enter a password';
+                        }
+                        if (value.length < 6) {
+                          return 'Password must be at least 6 characters';
+                        }
+                        return null;
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: _userType,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: const Color(0xFFF1F5F9),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    items: ['Personal', 'Business']
-                        .map((type) => DropdownMenuItem(
-                              value: type,
-                              child: Text(type),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        _userType = value!;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 32),
+                    const SizedBox(height: 16),
+                  ],
+                  // const Text(
+                  //   'Account Type',
+                  //   style: TextStyle(
+                  //     fontSize: 14,
+                  //     fontWeight: FontWeight.w600,
+                  //     color: Color(0xFF64748B),
+                  //   ),
+                  // ),
+                  // const SizedBox(height: 8),
+                  // DropdownButtonFormField<String>(
+                  //   initialValue: _userType,
+                  //   decoration: InputDecoration(
+                  //     filled: true,
+                  //     fillColor: const Color(0xFFF1F5F9),
+                  //     border: OutlineInputBorder(
+                  //       borderRadius: BorderRadius.circular(12),
+                  //       borderSide: BorderSide.none,
+                  //     ),
+                  //   ),
+                  //   items: ['Personal', 'Business']
+                  //       .map((type) => DropdownMenuItem(
+                  //             value: type,
+                  //             child: Text(type),
+                  //           ))
+                  //       .toList(),
+                  //   onChanged: (value) {
+                  //     setState(() {
+                  //       _userType = value!;
+                  //     });
+                  //   },
+                  // ),
+                  // const SizedBox(height: 32),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => context.pop(),
+                          onPressed: _isLoading ? null : () => context.pop(),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             side: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -184,7 +273,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                       const SizedBox(width: 16),
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: _submitForm,
+                          onPressed: _isLoading ? null : _submitForm,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.primaryColor,
                             foregroundColor: Colors.white,
@@ -194,10 +283,19 @@ class _UserFormScreenState extends State<UserFormScreen> {
                             ),
                             elevation: 0,
                           ),
-                          child: Text(
-                            widget.userId == null ? 'Create User' : 'Update User',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                  ),
+                                )
+                              : Text(
+                                  widget.userId == null ? 'Create User' : 'Update User',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
                         ),
                       ),
                     ],
@@ -216,6 +314,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
     required TextEditingController controller,
     required String hint,
     TextInputType? keyboardType,
+    bool obscureText = false,
     String? Function(String?)? validator,
   }) {
     return Column(
@@ -233,6 +332,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
+          obscureText: obscureText,
           validator: validator,
           decoration: InputDecoration(
             hintText: hint,

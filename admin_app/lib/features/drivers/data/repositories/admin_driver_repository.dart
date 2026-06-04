@@ -34,4 +34,20 @@ class AdminDriverRepository {
     );
     return SuspendDriverResponse.fromJson(response.data);
   }
+
+  Future<bool> warnDriver(String driverId, String reason) async {
+    final response = await _dio.put(
+      'admin/drivers/$driverId/warn',
+      data: {'reason': reason},
+    );
+    return response.statusCode == 200 || response.data?['success'] == true;
+  }
+
+  Future<bool> blockDriver(String driverId, bool block) async {
+    final response = await _dio.patch(
+      'admin/drivers/$driverId/block',
+      data: {'block': block},
+    );
+    return response.statusCode == 200 || response.data?['success'] == true;
+  }
 }

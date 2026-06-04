@@ -30,10 +30,10 @@ class SupervisorDataProvider with ChangeNotifier {
     notifyListeners();
     try {
       final data = await _repo.getQueue(filters: {
-        if (origin != null) 'origin': origin,
-        if (destination != null) 'destination': destination,
-        if (mode != null) 'mode': mode,
-        if (urgency != null) 'urgency': urgency,
+        'origin': ?origin,
+        'destination': ?destination,
+        'mode': ?mode,
+        'urgency': ?urgency,
       });
       if (data['success'] == true) {
         _queue = data['bookings'] ?? [];

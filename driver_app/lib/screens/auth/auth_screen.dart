@@ -467,11 +467,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                   onChanged: (_) => setState(() {}),
                                 ),
                                 const SizedBox(height: 8),
-                                Align(
+                                const Align(
                                   alignment: Alignment.centerLeft,
                                   child: Text(
                                     'Aadhaar: 12 digits, PAN: 10 chars (e.g. ABCDE1234F)',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: AppTheme.darkTextSecondary,
                                       fontSize: 12,
                                     ),

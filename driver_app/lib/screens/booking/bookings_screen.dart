@@ -358,8 +358,9 @@ class _ActiveBookingCard extends ConsumerWidget {
     
     // Calculate progress (0-4)
     int statusIdx = 0;
-    if (b.status == 'accepted' || b.status == 'confirmed') statusIdx = 0;
-    else if (b.status == 'on_the_way') statusIdx = 1;
+    if (b.status == 'accepted' || b.status == 'confirmed') {
+      statusIdx = 0;
+    } else if (b.status == 'on_the_way') statusIdx = 1;
     else if (b.status == 'arrived') statusIdx = 2;
     else if (b.status == 'ongoing' || b.status == 'in_transit') statusIdx = 3;
     else if (b.status == 'completed' || b.status == 'delivered') statusIdx = 4;
@@ -726,8 +727,9 @@ class _TypeBadge extends StatelessWidget {
     final subLower = sub.toLowerCase();
     
     if (type == 'truck') {
-      if (subLower.contains('train')) icon = Icons.train;
-      else if (subLower.contains('flight') || subLower.contains('air')) icon = Icons.flight;
+      if (subLower.contains('train')) {
+        icon = Icons.train;
+      } else if (subLower.contains('flight') || subLower.contains('air')) icon = Icons.flight;
       else if (subLower.contains('ship') || subLower.contains('cargo')) icon = Icons.directions_boat;
       else if (subLower.contains('express')) icon = Icons.bolt;
     }

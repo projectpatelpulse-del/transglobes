@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 enum VehicleStatus { active, inactive, maintenance, expired }
 
-enum VehicleType { cab, truck, bus }
+enum VehicleType { car, truck, bus }
 
 class Vehicle extends Equatable {
   final String id;
@@ -16,6 +16,12 @@ class Vehicle extends Equatable {
   final int? mileage;
   final double? batteryLevel;
   final bool needsInspection;
+  final String brand;
+  final String model;
+  final String year;
+  final double truckLoadCapacity;
+  final double pricePerKm;
+  final double loadingUnloadingCharges;
 
   const Vehicle({
     required this.id,
@@ -29,6 +35,12 @@ class Vehicle extends Equatable {
     this.mileage,
     this.batteryLevel,
     this.needsInspection = false,
+    this.brand = '',
+    this.model = '',
+    this.year = '',
+    this.truckLoadCapacity = 0.0,
+    this.pricePerKm = 0.0,
+    this.loadingUnloadingCharges = 0.0,
   });
 
   factory Vehicle.fromMap(Map<String, dynamic> map) {
@@ -50,12 +62,20 @@ class Vehicle extends Equatable {
       }
     }
 
+    final pricing = map['pricing'] ?? {};
+    final pricePerKm = (pricing['pricePerKm'] ?? 0).toDouble();
+    final loadingUnloadingCharges = (pricing['loadingUnloadingCharges'] ?? 0).toDouble();
+    final brand = map['brand'] ?? '';
+    final model = map['model'] ?? '';
+    final year = map['year']?.toString() ?? '';
+    final truckLoadCapacity = (map['truckLoadCapacity'] ?? 0).toDouble();
+
     return Vehicle(
       id: map['_id']?.toString() ?? map['uid']?.toString() ?? '',
-      name: map['vehicleModel'] ?? map['model'] ?? map['name'] ?? 'Unknown Vehicle',
+      name: map['vehicleName'] ?? map['vehicleModel'] ?? map['model'] ?? map['name'] ?? 'Unknown Vehicle',
       vin: map['vin'] ?? map['chassisNumber'] ?? 'N/A',
-      plateNumber: map['vehicleNumberPlate'] ?? map['numberPlate'] ?? map['plateNumber'] ?? 'N/A',
-      type: _parseType(map['categoryName'] ?? map['type']),
+      plateNumber: map['numberPlate'] ?? map['vehicleNumberPlate'] ?? map['plateNumber'] ?? 'N/A',
+      type: _parseType(map['vehicleType'] ?? map['categoryName'] ?? map['type']),
       status: status,
       imageUrl: map['vehicleImage'] ?? map['imageUrl'] ?? 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=500&q=80',
       insuranceExpiry: map['insuranceExpiry'] != null 
@@ -64,6 +84,12 @@ class Vehicle extends Equatable {
       mileage: map['mileage'] != null ? (map['mileage'] as num).toInt() : null,
       batteryLevel: map['batteryLevel'] != null ? (map['batteryLevel'] as num).toDouble() : null,
       needsInspection: needsInsp,
+      brand: brand,
+      model: model,
+      year: year,
+      truckLoadCapacity: truckLoadCapacity,
+      pricePerKm: pricePerKm,
+      loadingUnloadingCharges: loadingUnloadingCharges,
     );
   }
 
@@ -71,7 +97,7 @@ class Vehicle extends Equatable {
     final t = type?.toString().toLowerCase();
     if (t == 'truck') return VehicleType.truck;
     if (t == 'bus') return VehicleType.bus;
-    return VehicleType.cab;
+    return VehicleType.car;
   }
 
   static VehicleStatus _parseStatus(dynamic status) {
@@ -95,5 +121,11 @@ class Vehicle extends Equatable {
         mileage,
         batteryLevel,
         needsInspection,
+        brand,
+        model,
+        year,
+        truckLoadCapacity,
+        pricePerKm,
+        loadingUnloadingCharges,
       ];
 }

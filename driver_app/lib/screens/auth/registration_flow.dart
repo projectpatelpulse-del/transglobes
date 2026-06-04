@@ -38,8 +38,8 @@ class _RegistrationFlowState extends ConsumerState<RegistrationFlow> {
   // Step 4: OTP
   final _phoneOtpController = TextEditingController();
   final _emailOtpController = TextEditingController();
-  bool _phoneVerified = false;
-  bool _emailVerified = false;
+  final bool _phoneVerified = false;
+  final bool _emailVerified = false;
   
   // Files for upload
   PlatformFile? _aadharFile;
@@ -471,7 +471,7 @@ class _RegistrationFlowState extends ConsumerState<RegistrationFlow> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text("Error picking file. Please ensure permissions are granted."),
             backgroundColor: AppTheme.offlineRed,
           ),

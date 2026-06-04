@@ -182,7 +182,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   Future<void> _next() async {
     // Step-wise validation
     if (_currentPage == 0) { // Vehicle Type
-      if (_selectedVehicle == null || _selectedSubType == null) {
+      if (_selectedSubType == null) {
         _showError('Please select a vehicle type and sub-category.');
         return;
       }
@@ -439,10 +439,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         child: const Icon(Icons.directions_car, color: Colors.white, size: 24),
                       ),
                       const SizedBox(width: 12),
-                      Column(
+                      const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('FleetPartner', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w800, fontSize: 20)),
+                          Text('FleetPartner', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w800, fontSize: 20)),
                           Text('Driver Registration', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 13)),
                         ],
                       ),
@@ -468,7 +468,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Step ${_currentPage + 1} of 5', style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12)),
-                      Text(_stepTitle(_currentPage), style: TextStyle(color: AppTheme.neonGreen, fontSize: 12, fontWeight: FontWeight.w700)),
+                      Text(_stepTitle(_currentPage), style: const TextStyle(color: AppTheme.neonGreen, fontSize: 12, fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ],
@@ -563,7 +563,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         children: [
                           Text(type.label, style: TextStyle(color: isSelected ? AppTheme.darkTextPrimary : AppTheme.darkTextSecondary, fontSize: 16, fontWeight: FontWeight.w700)),
                           const SizedBox(height: 4),
-                          Text('${type.subOptions.length} sub-categories available', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12)),
+                          Text('${type.subOptions.length} sub-categories available', style: const TextStyle(color: AppTheme.darkTextSecondary, fontSize: 12)),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 6,
@@ -652,17 +652,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppTheme.neonGreen.withValues(alpha: 0.3)),
               ),
-              child: Column(
+              child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.verified, color: AppTheme.neonGreen, size: 16),
                       SizedBox(width: 8),
                       Text('Registration Info Verified', style: TextStyle(color: AppTheme.neonGreen, fontSize: 13, fontWeight: FontWeight.bold)),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4),
                   Text('Basic details like Name, Aadhar, and PAN have been carried over from your registration.', 
                     style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
                 ],
@@ -715,12 +715,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         errorBuilder: (context, error, stackTrace) => const Icon(Icons.person, color: AppTheme.neonGreen, size: 40),
                       ),
                     )
-                  : Column(
+                  : const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.camera_alt, color: AppTheme.neonGreen, size: 28),
-                        const SizedBox(height: 4),
-                        const Text('Selfie', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
+                        SizedBox(height: 4),
+                        Text('Selfie', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 11)),
                       ],
                     ),
               ),
@@ -776,7 +776,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         ],
                       ),
                     ),
-                    Icon(Icons.chevron_right, color: AppTheme.darkDivider, size: 20),
+                    const Icon(Icons.chevron_right, color: AppTheme.darkDivider, size: 20),
                   ],
                 ),
               ),
@@ -799,12 +799,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
               ),
               child: _docFiles['Signature'] != null
                 ? Image.network(_docFiles['Signature']!.path, fit: BoxFit.contain)
-                : Column(
+                : const Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.draw_outlined, color: AppTheme.darkTextSecondary, size: 32),
-                      const SizedBox(height: 8),
-                      const Text('Upload Signature Image', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 13)),
+                      SizedBox(height: 8),
+                      Text('Upload Signature Image', style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 13)),
                     ],
                   ),
             ),
@@ -861,7 +861,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
         children: [
           Container(
             width: 80, height: 80,
-            decoration: BoxDecoration(gradient: AppTheme.onlineGradient, shape: BoxShape.circle),
+            decoration: const BoxDecoration(gradient: AppTheme.onlineGradient, shape: BoxShape.circle),
             child: const Icon(Icons.check, color: Colors.white, size: 44),
           ),
           const SizedBox(height: 16),

@@ -52,8 +52,9 @@ class PricingRuleData {
     }
 
     String statusStr = json['status'] ?? '';
-    if (json['isActive'] == true) statusStr = 'active';
-    else if (json['isActive'] == false) statusStr = 'inactive';
+    if (json['isActive'] == true) {
+      statusStr = 'active';
+    } else if (json['isActive'] == false) statusStr = 'inactive';
 
     return PricingRuleData(
       ruleId: ruleId,

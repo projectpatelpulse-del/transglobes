@@ -496,7 +496,7 @@ class _HeroBanner extends StatelessWidget {
 
 class _SectionLabel extends StatelessWidget {
   final String label;
-  _SectionLabel(this.label);
+  const _SectionLabel(this.label);
 
   @override
   Widget build(BuildContext context) {

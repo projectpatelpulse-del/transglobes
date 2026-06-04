@@ -87,7 +87,7 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
                 prefixStyle: const TextStyle(color: AppTheme.earningsAmber, fontSize: 28, fontWeight: FontWeight.w900),
                 hintText: '0.00',
                 hintStyle: TextStyle(color: AppTheme.earningsAmber.withValues(alpha: 0.2)),
-                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.darkDivider)),
+                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.darkDivider)),
                 focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.earningsAmber, width: 2)),
               ),
               onChanged: (val) {

@@ -131,7 +131,7 @@ class _CountryCodeManagementScreenState extends ConsumerState<CountryCodeManagem
           Theme(
             data: Theme.of(context).copyWith(canvasColor: const Color(0xFF1E293B)),
             child: DropdownButtonFormField<String>(
-              value: _selectedStatus,
+              initialValue: _selectedStatus,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 filled: true,
@@ -282,7 +282,7 @@ class _CountryCodeManagementScreenState extends ConsumerState<CountryCodeManagem
                         ),
                       ],
                     );
-                  }).toList(),
+                  }),
                 ],
               ),
             ),

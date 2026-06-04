@@ -230,7 +230,7 @@ class CmsContentScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                value: statusCtrl.text.toLowerCase() == 'inactive' ? 'inactive' : 'active',
+                initialValue: statusCtrl.text.toLowerCase() == 'inactive' ? 'inactive' : 'active',
                 items: const [
                   DropdownMenuItem(value: 'active', child: Text('Active')),
                   DropdownMenuItem(value: 'inactive', child: Text('Inactive')),

@@ -18,15 +18,11 @@ import 'support_screen.dart';
 import 'about_screen.dart';
 import 'logistics_booking_screen.dart';
 import 'bus_booking_screen.dart';
-import 'bus_booking_screen.dart';
 import 'my_logistics_bookings_screen.dart';
 import 'login_screen.dart';
 import 'notifications_screen.dart';
 import '../services/rest_api_repository.dart';
 
-import 'package:http/http.dart' as http;
-import 'dart:convert';
-import '../core/config.dart';
 
 void navigateToRideTracking(BuildContext context, dynamic booking) {
   if (booking is BookingModel) booking = booking.rawJson;
@@ -81,11 +77,14 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentIndex = 0;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
   Widget build(BuildContext context) {
     final List<Widget> tabs = [
-      const HomeTab(),
+      HomeTab(onMenuPressed: () {
+        _scaffoldKey.currentState?.openDrawer();
+      }),
       const ActivityTab(),
       const WalletScreen(),
       AccountTab(
@@ -96,6 +95,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ];
 
     return Scaffold(
+      key: _scaffoldKey,
       drawer: _buildDrawer(context),
       body: tabs[_currentIndex],
       backgroundColor: context.theme.scaffoldBackgroundColor,
@@ -161,6 +161,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildDrawer(BuildContext context) {
     const Color transPurple = Color(0xFF8B7DBE);
     final userAsync = ref.watch(fullUserProfileProvider);
+    final isLoggedIn = userAsync.value != null;
 
     return Drawer(
       backgroundColor: Colors.white,
@@ -194,7 +195,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       children: [
                         userAsync.when(
                           data: (user) => Text(
-                            user?.name ?? "User",
+                            user?.name ?? (isLoggedIn ? "User" : "Guest User"),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 18,
@@ -203,14 +204,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                           loading: () => const Text("Loading...",
                               style: TextStyle(color: Colors.white70)),
-                          error: (_, __) => const Text("User",
-                              style: TextStyle(
+                          error: (_, __) => Text(isLoggedIn ? "User" : "Guest User",
+                              style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold)),
                         ),
-                        const Text(
-                          "4.8 ★ Gold Member",
-                          style: TextStyle(
+                        Text(
+                          isLoggedIn ? "4.8 ★ Gold Member" : "Welcome to Transglobe",
+                          style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12,
                           ),
@@ -250,38 +251,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               // Already on home screen which shows Cabs by default
             },
           ),
-          _drawerServiceItem(
-            context,
-            icon: Icons.local_shipping_rounded,
-            title: "Logistics (Trucks)",
-            subtitle: "Deliver heavy goods",
-            color: Colors.orange,
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const LogisticsBookingScreen(),
-                ),
-              );
-            },
-          ),
-          _drawerServiceItem(
-            context,
-            icon: Icons.directions_bus_rounded,
-            title: "Shuttle (Buses)",
-            subtitle: "Smart daily commute",
-            color: Colors.purple,
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const BusBookingScreen(),
-                ),
-              );
-            },
-          ),
+          if (isLoggedIn) ...[
+            _drawerServiceItem(
+              context,
+              icon: Icons.local_shipping_rounded,
+              title: "Logistics (Trucks)",
+              subtitle: "Deliver heavy goods",
+              color: Colors.orange,
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const LogisticsBookingScreen(),
+                  ),
+                );
+              },
+            ),
+            _drawerServiceItem(
+              context,
+              icon: Icons.directions_bus_rounded,
+              title: "Shuttle (Buses)",
+              subtitle: "Smart daily commute",
+              color: Colors.purple,
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const BusBookingScreen(),
+                  ),
+                );
+              },
+            ),
+          ],
 
           const Divider(height: 32),
 
@@ -319,19 +322,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   );
                 }),
                 const Divider(),
-                _drawerMenuItem(Icons.logout, "Logout", () async {
-                  final authService = ref.read(authServiceProvider);
-                  final authCtrl = ref.read(authControllerProvider.notifier);
-                  // We could get real device ID here, using generic for now
-                  await authCtrl.logout('user-device-id', authService: authService);
-                  
-                  if (context.mounted) {
-                    Navigator.of(context).pushAndRemoveUntil(
+                if (isLoggedIn)
+                  _drawerMenuItem(Icons.logout, "Logout", () async {
+                    final authService = ref.read(authServiceProvider);
+                    final authCtrl = ref.read(authControllerProvider.notifier);
+                    // We could get real device ID here, using generic for now
+                    await authCtrl.logout('user-device-id', authService: authService);
+                    
+                    if (context.mounted) {
+                      Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (context) => const LoginScreen()),
+                        (route) => false,
+                      );
+                    }
+                  }, isDestructive: true)
+                else
+                  _drawerMenuItem(Icons.login, "Login", () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
                       MaterialPageRoute(builder: (context) => const LoginScreen()),
-                      (route) => false,
                     );
-                  }
-                }, isDestructive: true),
+                  }),
               ],
             ),
           ),
@@ -389,7 +401,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class HomeTab extends ConsumerStatefulWidget {
-  const HomeTab({super.key});
+  final VoidCallback? onMenuPressed;
+  const HomeTab({super.key, this.onMenuPressed});
 
   @override
   ConsumerState<HomeTab> createState() => _HomeTabState();
@@ -465,6 +478,8 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   @override
   Widget build(BuildContext context) {
     const Color transPurple = Color(0xFF8B7DBE);
+    final userAsync = ref.watch(fullUserProfileProvider);
+    final isLoggedIn = userAsync.value != null;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -482,28 +497,26 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                 child: Row(
                   children: [
                     // Menu button
-                    Builder(
-                      builder: (ctx) => GestureDetector(
-                        onTap: () => Scaffold.of(ctx).openDrawer(),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.grey[200]!),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.05),
-                                blurRadius: 4,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.menu,
-                            color: Colors.black87,
-                          ),
+                    GestureDetector(
+                      onTap: widget.onMenuPressed,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.grey[200]!),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.05),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.menu,
+                          color: Colors.black87,
                         ),
                       ),
                     ),
@@ -722,38 +735,42 @@ class _HomeTabState extends ConsumerState<HomeTab> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: isLoggedIn
+                      ? MainAxisAlignment.spaceBetween
+                      : MainAxisAlignment.start,
                   children: [
                     _buildSquareServiceCard(
                       "assets/images/homescreen/service_ride.png",
                       "Transglobe",
                       _handleWhereTo,
                     ),
-                    _buildSquareServiceCard(
-                      "assets/images/homescreen/service_outstation.png",
-                      "Logistics",
-                      () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                const LogisticsBookingScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                    _buildSquareServiceCard(
-                      "assets/images/homescreen/service_rental.png",
-                      "Shuttle",
-                      () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const BusBookingScreen(),
-                          ),
-                        );
-                      },
-                    ),
+                    if (isLoggedIn) ...[
+                      _buildSquareServiceCard(
+                        "assets/images/homescreen/service_outstation.png",
+                        "Logistics",
+                        () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const LogisticsBookingScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      _buildSquareServiceCard(
+                        "assets/images/homescreen/service_rental.png",
+                        "Shuttle",
+                        () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const BusBookingScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),

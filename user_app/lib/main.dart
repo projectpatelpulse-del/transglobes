@@ -6,7 +6,6 @@ import 'core/theme.dart';
 import 'services/auth_service.dart';
 import 'providers/app_providers.dart';
 import 'screens/onboarding_screen.dart';
-import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -91,8 +90,9 @@ class AuthWrapper extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (kDemoMode) {
-      final isLoggedIn = ref.watch(demoUserProvider);
-      return isLoggedIn ? const HomeScreen() : const LoginScreen();
+      // final isLoggedIn = ref.watch(demoUserProvider);
+      // return isLoggedIn ? const HomeScreen() : const LoginScreen();
+      return const HomeScreen();
     }
 
     final authState = ref.watch(authStateProvider);
@@ -105,9 +105,11 @@ class AuthWrapper extends ConsumerWidget {
     });
 
     return authState.when(
-      data: (user) => user != null ? const HomeScreen() : const LoginScreen(),
+            // data: (user) => user != null ? const HomeScreen() : const LoginScreen(),
+      data: (user) => const HomeScreen(),
       loading: () => const SplashScreen(),
-      error: (_, __) => const LoginScreen(),
+            // error: (_, __) => const LoginScreen(),
+      error: (_, __) => const HomeScreen(),
     );
   }
 }

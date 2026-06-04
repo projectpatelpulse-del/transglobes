@@ -20,7 +20,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
-  bool _isLogin = true;
+  final bool _isLogin = true;
   bool _obscurePassword = true;
 
   late AnimationController _animationController;
@@ -357,38 +357,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                           ),
                                   ),
                                 ),
+                                // const SizedBox(height: 36),
+                                // Center(
+                                //   child: TextButton(
+                                //     onPressed: () =>
+                                //         setState(() => _isLogin = !_isLogin),
+                                //     child: RichText(
+                                //       text: TextSpan(
+                                //         text: _isLogin
+                                //             ? "Don't have an account? "
+                                //             : "Already have an account? ",
+                                //         style: TextStyle(
+                                //           color: context.colors.textSecondary,
+                                //           fontSize: 13,
+                                //         ),
+                                //         children: [
+                                //           TextSpan(
+                                //             text: _isLogin
+                                //                 ? 'Sign Up'
+                                //                 : 'Login',
+                                //             style: TextStyle(
+                                //               color: context.theme.primaryColor,
+                                //               fontWeight: FontWeight.bold,
+                                //             ),
+                                //           ),
+                                //         ],
+                                //       ),
+                                //     ),
+                                //   ),
+                                // ),
 
-                                const SizedBox(height: 36),
-                                Center(
-                                  child: TextButton(
-                                    onPressed: () =>
-                                        setState(() => _isLogin = !_isLogin),
-                                    child: RichText(
-                                      text: TextSpan(
-                                        text: _isLogin
-                                            ? "Don't have an account? "
-                                            : "Already have an account? ",
-                                        style: TextStyle(
-                                          color: context.colors.textSecondary,
-                                          fontSize: 13,
-                                        ),
-                                        children: [
-                                          TextSpan(
-                                            text: _isLogin
-                                                ? 'Sign Up'
-                                                : 'Login',
-                                            style: TextStyle(
-                                              color: context.theme.primaryColor,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-
-                                const SizedBox(height: 20),
+                                // const SizedBox(height: 20),
                               ],
                             ),
                           ),

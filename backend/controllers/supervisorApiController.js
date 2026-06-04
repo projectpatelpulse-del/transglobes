@@ -382,7 +382,8 @@ exports.getFleetVehicles = async (req, res) => {
 
         const vehicles = await Vehicle.find()
             .populate('driverId', 'name email mobileNumber')
-            .populate('categoryId', 'name');
+            // .populate('categoryId', 'name');
+                .populate('routes', 'name source destination'); // ✅ Fixed
 
         return res.status(200).json({
             success: true,

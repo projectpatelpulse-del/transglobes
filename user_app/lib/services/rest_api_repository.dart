@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/api_response.dart';
 import '../models/booking_model.dart';
 import '../models/wallet_model.dart';
@@ -115,6 +116,8 @@ class RestApiRepository {
       // Cab (Ola/Uber): instant broadcast to all online drivers
       endpoint = '/ride/book';
       payload = {
+        if (bookingData['name'] != null) 'name': bookingData['name'],
+        if (bookingData['mobileNumber'] != null) 'mobileNumber': bookingData['mobileNumber'],
         'rideMode': bookingData['vehicleType'],
         'paymentMode': bookingData['paymentMethod'] ?? 'cash',
         'fare': bookingData['fare'],
@@ -210,6 +213,41 @@ class RestApiRepository {
   }
 
   Future<ApiResponse<List<BookingModel>>> getBookingHistory({int page = 1, int limit = 20}) async {
+    final restToken = await _auth.getRestToken();
+    final idToken = await _auth.getIdToken();
+    final hasToken = restToken != null || idToken != null;
+
+    if (!hasToken) {
+      final prefs = await SharedPreferences.getInstance();
+      final guestPhone = prefs.getString('guest_phone');
+      if (guestPhone == null || guestPhone.isEmpty) {
+        return ApiResponse<List<BookingModel>>(
+          success: true,
+          message: 'No active session or guest bookings',
+          data: [],
+        );
+      }
+
+      final response = await _api.get('/ride/history?page=$page&limit=$limit&phone=$guestPhone');
+      final apiRes = ApiResponse<List<BookingModel>>.fromJson(
+        response,
+        (data) => (data as List).map((e) => BookingModel.fromJson(e)).toList(),
+      );
+
+      if (apiRes.success && apiRes.data != null) {
+        final filteredList = apiRes.data!.where((booking) {
+          final status = (booking.status ?? '').toLowerCase();
+          return status != 'completed' && status != 'cancelled';
+        }).toList();
+        return ApiResponse<List<BookingModel>>(
+          success: true,
+          message: apiRes.message,
+          data: filteredList,
+        );
+      }
+      return apiRes;
+    }
+
     final response = await _api.get('/ride/history?page=$page&limit=$limit');
     return ApiResponse<List<BookingModel>>.fromJson(
       response,

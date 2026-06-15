@@ -99,6 +99,31 @@ class BookingNotifier extends Notifier<List<BookingModel>> {
       }
     });
 
+    socket.rideCancelledStream.listen((data) {
+      try {
+        final rideId = data['rideId']?.toString() ?? data['bookingId']?.toString();
+        if (rideId != null) {
+          state = state.map((b) {
+            if (b.id == rideId) {
+              return b.copyWith(status: 'cancelled');
+            }
+            return b;
+          }).toList();
+          
+          // Remove if it was pending
+          state = state.where((b) {
+            if (b.id == rideId && (b.status == 'pending' || b.status == 'pending_for_driver')) {
+              return false;
+            }
+            return true;
+          }).toList();
+          print('>>> Socket ride_cancelled for $rideId: status=cancelled');
+        }
+      } catch (e) {
+        print('Error processing socket ride_cancelled: $e');
+      }
+    });
+
     ref.onDispose(() => _pollingTimer?.cancel());
     return [];
   }

@@ -132,16 +132,16 @@ class AuthService {
         return await user.getIdToken();
       } catch (e) {
         debugPrint('[AUTH] Failed to fetch Firebase token: $e');
-        return kDebugMode ? 'dev-token-bypass' : null;
+        return null;
       }
     }
 
     if (user is MockUser) {
       final token = await getRestToken();
-      return token ?? (kDebugMode ? 'dev-token-bypass' : null);
+      return token;
     }
 
-    return await getRestToken() ?? (kDebugMode ? 'dev-token-bypass' : null);
+    return await getRestToken();
   }
 
   Future<String?> getRestToken() async {

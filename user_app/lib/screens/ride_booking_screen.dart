@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'; // Added Riverpod
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -12,6 +13,7 @@ import '../services/socket_service.dart';
 import '../providers/user_provider.dart';
 import 'searching_ride_screen.dart';
 import '../services/rest_api_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 
 class RideBookingScreen extends ConsumerStatefulWidget {
@@ -231,7 +233,118 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
     );
   }
 
+  void _showGuestDetailsDialog() {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            "Guest Booking Details",
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Please enter your name and phone number to complete the booking.",
+                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: "Full Name",
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    prefixIcon: const Icon(Icons.person),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return "Please enter your name";
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  buildCounter: (context, {required currentLength, required isFocused, maxLength}) => null,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: "Mobile Number",
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    prefixIcon: const Icon(Icons.phone),
+                    hintText: "e.g., 9876543210",
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return "Please enter your mobile number";
+                    }
+                    if (val.trim().length != 10) {
+                      return "Enter exactly a 10-digit number";
+                    }
+                    return null;
+                  },
+                ),
+             
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  final guestName = nameCtrl.text.trim();
+                  final guestPhone = phoneCtrl.text.trim();
+                  Navigator.pop(context); // Close dialog
+                  _executeBooking(guestName: guestName, guestPhone: guestPhone);
+                }
+              },
+              child: const Text("Confirm & Book"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _startBooking() async {
+    final authService = ref.read(authServiceProvider);
+    final user = authService.currentUser;
+    final userProfile = ref.read(fullUserProfileProvider).value;
+
+    final isLoggedIn = (user != null && userProfile != null) || kDemoMode;
+
+    if (!isLoggedIn) {
+      _showGuestDetailsDialog();
+      return;
+    }
+
+    _executeBooking();
+  }
+
+  Future<void> _executeBooking({String? guestName, String? guestPhone}) async {
     setState(() => _isSearching = true);
     
     // Listen for ride acceptance
@@ -243,6 +356,8 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
       
       final response = await repo.createBooking({
         'type': 'ride',
+        if (guestName != null) 'name': guestName,
+        if (guestPhone != null) 'mobileNumber': guestPhone,
         'pickupLocation': {
           'title': widget.pickup['name'] ?? 'Pickup',
           'address': widget.pickup['address'] ?? widget.pickup['name'],
@@ -264,6 +379,14 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
       if (mounted) {
         if (response.success && response.data != null) {
           final booking = response.data!;
+          
+          // Save guest phone in SharedPreferences
+          if (guestPhone != null) {
+            SharedPreferences.getInstance().then((prefs) {
+              prefs.setString('guest_phone', guestPhone);
+            });
+          }
+
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Ride requested successfully!'),
@@ -274,6 +397,15 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
             _currentRideId = booking.bookingId;
             _isSearching = false;
           });
+
+          // Connect socket for guest user if not connected yet
+          final socketService = ref.read(socketServiceProvider);
+          final String? resolvedUserId = booking.rawJson['userId']?.toString();
+          if (resolvedUserId != null && resolvedUserId.isNotEmpty) {
+            socketService.connect(resolvedUserId, name: guestName);
+          } else {
+            socketService.connect(booking.bookingId, name: guestName);
+          }
 
           Navigator.push(
             context,
@@ -482,181 +614,188 @@ class _RideBookingScreenState extends ConsumerState<RideBookingScreen> {
                         ),
                       ],
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Promotion
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                "Choose a ride",
-                                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.black),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                "Rides we think you'll like",
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black.withOpacity(0.7)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Promotion
-                        Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE6F4EA),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.local_offer, color: Color(0xFF1E8E3E), size: 18),
-                              const SizedBox(width: 12),
-                              const Expanded(
-                                child: Text(
-                                  "100% off your next 2 rides. Up to ₹300 per ri...",
-                                  style: TextStyle(color: Color(0xFF1E8E3E), fontWeight: FontWeight.bold, fontSize: 13),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const Icon(Icons.info_outline, color: Color(0xFF1E8E3E), size: 16),
-                            ],
-                          ),
-                        ),
-
-                        // Vehicle List
-                        Expanded(
-                          child: ListView.builder(
-                            itemCount: _vehicles.length,
-                            padding: const EdgeInsets.symmetric(vertical: 0),
-                            itemBuilder: (context, index) {
-                              final v = _vehicles[index];
-                              final isSelected = _selectedVehicle == v['id'];
-                              return GestureDetector(
-                                onTap: () => setState(() => _selectedVehicle = v['id']),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                                  decoration: BoxDecoration(
-                                    border: isSelected ? Border.all(color: Colors.black, width: 2) : Border.all(color: Colors.transparent, width: 2),
-                                    borderRadius: BorderRadius.circular(12),
-                                    color: isSelected ? Colors.white : Colors.transparent,
-                                  ),
-                                  margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                                  child: Row(
-                                    children: [
-                                      Icon(v['icon'] as IconData, size: 48, color: Colors.black87),
-                                      const SizedBox(width: 16),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    v['name'], 
-                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Icon(Icons.person, size: 14, color: Colors.black.withOpacity(0.6)),
-                                                Text(v['capacity'] ?? "1", style: TextStyle(fontSize: 12, color: Colors.black.withOpacity(0.6), fontWeight: FontWeight.bold)),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              "${v['eta']} • ${v['time'].split('•')[0]}",
-                                              style: TextStyle(color: Colors.black.withOpacity(0.6), fontSize: 13, fontWeight: FontWeight.w500),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            if (v['id'] == 'economy')
-                                              const Text(
-                                                "Wait a little for discounted rides", 
-                                                style: TextStyle(color: Colors.grey, fontSize: 13),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.end,
-                                        children: [
-                                          Text("₹${v['price']}", style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-                                          if (v['oldPrice'] != null)
-                                            Text("₹${v['oldPrice']}", style: const TextStyle(color: Colors.grey, fontSize: 12, decoration: TextDecoration.lineThrough)),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-
-                        // Payment & Footer
-                        const Divider(height: 1),
-                        InkWell(
-                          onTap: _showPaymentPicker,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Promotion
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  _paymentMode == 'cash' 
-                                    ? Icons.money 
-                                    : _paymentMode == 'upi' 
-                                      ? Icons.account_balance_wallet
-                                      : Icons.wallet, 
-                                  color: Colors.green
+                                const Text(
+                                  "Choose a ride",
+                                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.black),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    _paymentMode.toUpperCase(),
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
-                                  ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  "Rides we think you'll like",
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black.withOpacity(0.7)),
                                 ),
-                                const Icon(Icons.chevron_right),
                               ],
                             ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: ElevatedButton(
-                            onPressed: _startBooking,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.black,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(double.infinity, 56),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                          // Promotion
+                          Container(
+                            width: double.infinity,
+                            margin:  EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                            padding:  EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE6F4EA),
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Text(
-                              _isSearching
-                                  ? "Searching..."
-                                  : "Choose ${_selectedVehicleData['name']}",
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.local_offer, color: Color(0xFF1E8E3E), size: 18),
+                                const SizedBox(width: 12),
+                                const Expanded(
+                                  child: Text(
+                                    "100% off your next 2 rides. Up to ₹300 per ri...",
+                                    style: TextStyle(color: Color(0xFF1E8E3E), fontWeight: FontWeight.bold, fontSize: 13),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const Icon(Icons.info_outline, color: Color(0xFF1E8E3E), size: 16),
+                              ],
+                            ),
+                          ),
+
+                          // Vehicle List
+                          Container(
+                            constraints: BoxConstraints(
+                              maxHeight: MediaQuery.of(context).size.height * 0.3,
+                            ),
+                            child: ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: _vehicles.length,
+                              padding: const EdgeInsets.symmetric(vertical: 0),
+                              itemBuilder: (context, index) {
+                                final v = _vehicles[index];
+                                final isSelected = _selectedVehicle == v['id'];
+                                return GestureDetector(
+                                  onTap: () => setState(() => _selectedVehicle = v['id']),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                                    decoration: BoxDecoration(
+                                      border: isSelected ? Border.all(color: Colors.black, width: 2) : Border.all(color: Colors.transparent, width: 2),
+                                      borderRadius: BorderRadius.circular(12),
+                                      color: isSelected ? Colors.white : Colors.transparent,
+                                    ),
+                                    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                                    child: Row(
+                                      children: [
+                                        Icon(v['icon'] as IconData, size: 48, color: Colors.black87),
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      v['name'], 
+                                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Icon(Icons.person, size: 14, color: Colors.black.withOpacity(0.6)),
+                                                  Text(v['capacity'] ?? "1", style: TextStyle(fontSize: 12, color: Colors.black.withOpacity(0.6), fontWeight: FontWeight.bold)),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                "${v['eta']} • ${v['time'].split('•')[0]}",
+                                                style: TextStyle(color: Colors.black.withOpacity(0.6), fontSize: 13, fontWeight: FontWeight.w500),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              if (v['id'] == 'economy')
+                                                const Text(
+                                                  "Wait a little for discounted rides", 
+                                                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Text("₹${v['price']}", style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                                            if (v['oldPrice'] != null)
+                                              Text("₹${v['oldPrice']}", style: const TextStyle(color: Colors.grey, fontSize: 12, decoration: TextDecoration.lineThrough)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+
+                          // Payment & Footer
+                          const Divider(height: 1),
+                          InkWell(
+                            onTap: _showPaymentPicker,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _paymentMode == 'cash' 
+                                      ? Icons.money 
+                                      : _paymentMode == 'upi' 
+                                        ? Icons.account_balance_wallet
+                                        : Icons.wallet, 
+                                    color: Colors.green
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      _paymentMode.toUpperCase(),
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_right),
+                                ],
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: ElevatedButton(
+                              onPressed: _startBooking,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.black,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(double.infinity, 56),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(
+                                _isSearching
+                                    ? "Searching..."
+                                    : "Choose ${_selectedVehicleData['name']}",
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),            ),
                   ),
-                ),
+              
                 // Removed the embedded _buildSearchingOverlay since we now push a separate page
 
               ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/models/driver_model.dart';
 import '../controllers/driver_list_controller.dart';
@@ -13,6 +14,8 @@ import 'package:intl/intl.dart';
 
 import '../providers/driver_provider.dart';
 
+final driverSearchQueryProvider = StateProvider<String>((ref) => '');
+
 class DriversScreen extends ConsumerWidget {
   const DriversScreen({super.key});
 
@@ -20,6 +23,7 @@ class DriversScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final driversAsync = ref.watch(driverListControllerProvider);
     final filter = ref.watch(driverFilterProvider);
+    final searchQuery = ref.watch(driverSearchQueryProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFF101622),
@@ -45,7 +49,7 @@ class DriversScreen extends ConsumerWidget {
             Container(
               margin: const EdgeInsets.only(right: 16),
               width: MediaQuery.of(context).size.width < 900 ? 200 : 300,
-              child: _buildSearchField(),
+              child: _buildSearchField(ref),
             ),
         ],
       ),
@@ -60,33 +64,47 @@ class DriversScreen extends ConsumerWidget {
             if (MediaQuery.of(context).size.width <= 600)
               Padding(
                 padding: const EdgeInsets.all(16.0),
-                child: _buildSearchField(),
+                child: _buildSearchField(ref),
               ),
             _buildFilterTabs(ref, filter),
             Expanded(
               child: driversAsync.when(
-                data: (response) => response.drivers.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No drivers found',
-                          style: TextStyle(color: AppTheme.textSecondaryLight),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () {
-                          final status = filter == DriverFilter.all ? null : 
-                                        filter == DriverFilter.pending ? 'pending_approval' :
-                                        filter == DriverFilter.suspended ? 'suspended' : 'active';
-                          return ref.read(driverListControllerProvider.notifier).getDrivers(DriverListRequest(status: status));
-                        },
-                        child: ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                          itemCount: response.drivers.length,
-                          itemBuilder: (context, index) {
-                            return _DriverCard(driver: response.drivers[index]);
-                          },
-                        ),
+                data: (response) {
+                  final filteredDrivers = response.drivers.where((driver) {
+                    if (searchQuery.isEmpty) return true;
+                    final query = searchQuery.toLowerCase();
+                    return driver.name.toLowerCase().contains(query) ||
+                        driver.email.toLowerCase().contains(query) ||
+                        driver.phone.toLowerCase().contains(query) ||
+                        (driver.vehicleNumberPlate != null && driver.vehicleNumberPlate!.toLowerCase().contains(query)) ||
+                        (driver.vehicleModel != null && driver.vehicleModel!.toLowerCase().contains(query));
+                  }).toList();
+
+                  if (filteredDrivers.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'No drivers found',
+                        style: TextStyle(color: AppTheme.textSecondaryLight),
                       ),
+                    );
+                  }
+
+                  return RefreshIndicator(
+                    onRefresh: () {
+                      final status = filter == DriverFilter.all ? null : 
+                                    filter == DriverFilter.pending ? 'pending_approval' :
+                                    filter == DriverFilter.suspended ? 'suspended' : 'active';
+                      return ref.read(driverListControllerProvider.notifier).getDrivers(DriverListRequest(status: status));
+                    },
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      itemCount: filteredDrivers.length,
+                      itemBuilder: (context, index) {
+                        return _DriverCard(driver: filteredDrivers[index]);
+                      },
+                    ),
+                  );
+                },
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(
                   child: Column(
@@ -115,8 +133,11 @@ class DriversScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSearchField() {
+  Widget _buildSearchField(WidgetRef ref) {
     return TextField(
+      onChanged: (val) {
+        ref.read(driverSearchQueryProvider.notifier).state = val;
+      },
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         hintText: 'Search drivers...',
@@ -338,7 +359,9 @@ class _DriverCard extends ConsumerWidget {
             builder: (context) => ChatScreen(
               receiverId: driver.driverId,
               receiverName: driver.name,
-              receiverImage: 'https://images.unsplash.com/photo-1591115765373-520b7a217215?w=200&q=80',
+              receiverImage: driver.photo != null && driver.photo!.isNotEmpty
+                  ? driver.photo!
+                  : 'https://www.kindpng.com/picc/m/252-2524695_dummy-profile-image-jpg-hd-png-download.png',
             ),
           ),
         );
@@ -418,7 +441,9 @@ class _DriverDetailsModal extends ConsumerWidget {
               children: [
                 Center(
                   child: NetworkAvatarBox(
-                    imageUrl: 'https://images.unsplash.com/photo-1591115765373-520b7a217215?w=200&q=80',
+                    imageUrl: driver.photo != null && driver.photo!.isNotEmpty
+                        ? driver.photo!
+                        : 'https://images.unsplash.com/photo-1591115765373-520b7a217215?w=200&q=80',
                     name: driver.name,
                     size: 120,
                     shape: BoxShape.circle,
@@ -439,6 +464,7 @@ class _DriverDetailsModal extends ConsumerWidget {
                 const SizedBox(height: 16),
                 // _buildInfoRow('Driver ID', driver.driverId),
                 _buildInfoRow('Phone', driver.phone),
+                _buildInfoRow('Email', driver.email),
                 _buildInfoRow('Vehicle Type', driver.vehicleType),
                 _buildInfoRow('Submitted At', _formatIST(driver.submittedAt)),
                 

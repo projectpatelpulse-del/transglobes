@@ -192,4 +192,104 @@ const verifyToken = async (req, res, next) => {
     }
 };
 
-module.exports = { verifyToken };
+const optionalVerifyToken = async (req, res, next) => {
+    let token = req.headers.authorization;
+    if (token && token.startsWith('Bearer ')) {
+        token = token.split(' ')[1];
+    }
+
+    if (token === 'null' || token === 'undefined' || token === '') {
+        token = null;
+    }
+
+    if (!token) {
+        req.user = null;
+        return next();
+    }
+
+    const normalizedToken = token.toString().toLowerCase().trim();
+    const devBypassTokens = [
+        'dev-token-bypass',
+        'dev-token',
+        'demo-token-for-testing',
+        'test-token'
+    ];
+    const isDevToken = devBypassTokens.includes(normalizedToken);
+    const allowDevBypass = process.env.NODE_ENV !== 'production' || isExplicitDevBypassEnabled();
+
+    if (allowDevBypass && isDevToken) {
+        const devUid = req.headers['x-dev-uid'] || req.headers['x-dev-id'] || 'dev-user-uid';
+        const devEmail = req.headers['x-dev-email'] || `${devUid}@dev.local`;
+        const devRole =
+            req.headers['x-dev-role'] ||
+            (req.originalUrl && req.originalUrl.includes('/driver') ? 'driver' : 'user');
+
+        req.user = { uid: devUid, email: devEmail, role: devRole, isDevBypass: true };
+        return next();
+    }
+
+    if (sessionBlacklist.has(token)) {
+        return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
+    }
+
+    try {
+        let uid = null;
+        let decoded = null;
+
+        try {
+            decoded = await admin.auth().verifyIdToken(token);
+            uid = decoded.uid;
+            req.user = decoded;
+        } catch (firebaseErr) {
+            try {
+                const loose = jwt.decode(token);
+                if (loose && (loose.user_id || loose.sub)) {
+                    uid = loose.user_id || loose.sub;
+                    req.user = {
+                        uid,
+                        email: loose.email,
+                        name: loose.name,
+                        isGoogleAuth: true,
+                        firebaseProject: loose.aud || loose.iss
+                    };
+                }
+            } catch (e) {}
+        }
+
+        if (!uid) {
+            try {
+                const localDecoded = jwt.verify(token, process.env.JWT_SECRET || 'your_secret_key');
+                uid = localDecoded.uid || localDecoded.id;
+                req.user = {
+                    uid,
+                    email: localDecoded.email,
+                    role: localDecoded.role,
+                    ...localDecoded,
+                };
+            } catch (jwtErr) {
+                // If token is invalid/expired but it's optional, treat as guest
+                req.user = null;
+                return next();
+            }
+        }
+
+        if (uid) {
+            const { dbUser, role, collection } = await attachRoleFromDB(uid);
+            if (dbUser) {
+                req.user.role = role;
+                req.user.dbUser = dbUser;
+                req.user.id = dbUser._id.toString();
+                if (!req.user.uid) req.user.uid = dbUser.uid || dbUser._id.toString();
+            }
+            trackDevice(uid, req, collection).catch(() => {});
+        }
+
+        return next();
+    } catch (error) {
+        req.user = null;
+        return next();
+    }
+};
+
+module.exports = { verifyToken, optionalVerifyToken };
+

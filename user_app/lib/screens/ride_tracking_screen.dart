@@ -1259,6 +1259,10 @@ DraggableScrollableSheet(
                 const SizedBox(height: 16),
                 ElevatedButton(
                   onPressed: () async {
+                    if (_rawStatus == 'cancelled') {
+                      Navigator.pop(context);
+                      return;
+                    }
                     if (_paymentStatus == 'unpaid') {
                       // Perform payment
                       try {
@@ -1296,17 +1300,17 @@ DraggableScrollableSheet(
                     }
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _paymentStatus == 'unpaid' ? context.theme.primaryColor : Colors.green.withOpacity(0.1),
-                    foregroundColor: _paymentStatus == 'unpaid' ? Colors.white : Colors.green,
+                    backgroundColor: _rawStatus == 'cancelled' ? Colors.red.withOpacity(0.2) : (_paymentStatus == 'unpaid' ? context.theme.primaryColor : Colors.green.withOpacity(0.1)),
+                    foregroundColor: _rawStatus == 'cancelled' ? Colors.red : (_paymentStatus == 'unpaid' ? Colors.white : Colors.green),
                     minimumSize: const Size(double.infinity, 56),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    elevation: _paymentStatus == 'unpaid' ? 8 : 0,
+                    elevation: (_rawStatus != 'cancelled' && _paymentStatus == 'unpaid') ? 8 : 0,
                     shadowColor: context.theme.primaryColor.withOpacity(0.4),
                   ),
                   child: Text(
-                    _paymentStatus == 'unpaid' ? "Pay ₹${_currentFare.toStringAsFixed(0)}" : "Ride Completed",
+                    _rawStatus == 'cancelled' ? "Ride Cancelled (Go Back)" : (_paymentStatus == 'unpaid' ? "Pay ₹${_currentFare.toStringAsFixed(0)}" : "Ride Completed"),
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                 ),

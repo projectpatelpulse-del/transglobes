@@ -1,24 +1,46 @@
 const express = require("express");
 const router = express.Router();
 const rideController = require("../controllers/rideController");
-const { verifyToken } = require("../middlewares/authMiddleware");
+const { verifyToken, optionalVerifyToken } = require("../middlewares/authMiddleware");
+
+const trackOrGetRide = async (req, res, next) => {
+  try {
+    const History = require('../models/History');
+    const ride = await History.findById(req.params.rideId);
+    if (!ride && !req.user) {
+      return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+    return rideController.getRideById(req, res, next);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
 
 router.get("/driver-bookings", verifyToken, rideController.getDriverBookings);
 router.get("/ride-types", rideController.getRideTypes);
 router.get("/vehicles", rideController.getRideTypes);
-router.get("/my-rides", verifyToken, rideController.getMyRides);
-router.get("/history", verifyToken, rideController.getMyRides);
-router.get("/rides/:rideId", verifyToken, rideController.getRideById);
-router.get("/:rideId", verifyToken, rideController.getRideById);
+router.get("/my-rides", optionalVerifyToken, rideController.getMyRides);
+router.get("/history", optionalVerifyToken, rideController.getMyRides);
+router.get("/rides/:rideId", optionalVerifyToken, trackOrGetRide);
+router.get("/:rideId", optionalVerifyToken, trackOrGetRide);
 
 // Route for saving user's input/booking
-router.post("/ride-request", verifyToken, rideController.createRideRequest);
-router.post("/book", verifyToken, rideController.createRideRequest);
+router.post("/ride-request", optionalVerifyToken, rideController.createRideRequest);
+router.post("/book", optionalVerifyToken, rideController.createRideRequest);
 router.put("/update-fare", verifyToken, rideController.updateFare);
-router.post("/:rideId/cancel", verifyToken, (req, res, next) => {
-  req.params.rideId = req.params.rideId;
-  req.body = { ...(req.body || {}), status: "cancelled" };
-  return rideController.updateRideStatus(req, res, next);
+router.post("/:rideId/cancel", optionalVerifyToken, async (req, res, next) => {
+  try {
+    const History = require('../models/History');
+    const ride = await History.findById(req.params.rideId);
+    if (!ride && !req.user) {
+      return res.status(401).json({ success: false, message: "Authentication required to cancel this booking." });
+    }
+    req.params.rideId = req.params.rideId;
+    req.body = { ...(req.body || {}), status: "cancelled" };
+    return rideController.updateRideStatus(req, res, next);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 });
 router.put("/:rideId/modify", verifyToken, (req, res, next) => {
   // Existing backend supports fare updates; keep modify for compatibility.
@@ -29,7 +51,7 @@ router.put("/:rideId/modify", verifyToken, (req, res, next) => {
   };
   return rideController.updateFare(req, res, next);
 });
-router.get("/:rideId/track", verifyToken, rideController.getRideById);
+router.get("/:rideId/track", optionalVerifyToken, trackOrGetRide);
 router.post("/:rideId/rate", verifyToken, (req, res, next) => {
   req.body = { ...(req.body || {}), bookingId: req.params.rideId };
   return rideController.submitReview(req, res, next);

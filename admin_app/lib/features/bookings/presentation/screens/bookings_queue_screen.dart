@@ -12,11 +12,53 @@ import '../../../drivers/data/models/response/driver_list_response.dart';
 import '../../../../core/network/dio_provider.dart';
 import 'package:dio/dio.dart';
 
-class BookingsQueueScreen extends ConsumerWidget {
+class BookingsQueueScreen extends ConsumerStatefulWidget {
   const BookingsQueueScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BookingsQueueScreen> createState() => _BookingsQueueScreenState();
+}
+
+class _BookingsQueueScreenState extends ConsumerState<BookingsQueueScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(_handleTabSelection);
+    
+    // Fetch initial bookings (Cabs)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride'));
+    });
+  }
+
+  void _handleTabSelection() {
+    if (_tabController.indexIsChanging) return;
+    _refreshCurrentTab();
+  }
+
+  void _refreshCurrentTab() {
+    final type = _getCurrentType();
+    ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: type));
+  }
+
+  String _getCurrentType() {
+    if (_tabController.index == 0) return 'ride'; // Cabs
+    if (_tabController.index == 1) return 'shuttle'; // Bus
+    return 'logistics'; // Truck
+  }
+
+  @override
+  void dispose() {
+    _tabController.removeListener(_handleTabSelection);
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bookingsAsync = ref.watch(bookingListControllerProvider);
 
     return Scaffold(
@@ -40,16 +82,27 @@ class BookingsQueueScreen extends ConsumerWidget {
           : null,
         actions: [
           IconButton(
-            onPressed: () => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
+            onPressed: _refreshCurrentTab,
             icon: const Icon(Icons.refresh, color: AppTheme.textPrimaryDark),
           ),
         ],
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: AppTheme.primaryColor,
+          unselectedLabelColor: AppTheme.textSecondaryDark,
+          indicatorColor: AppTheme.primaryColor,
+          tabs: const [
+            Tab(text: 'Cabs'),
+            Tab(text: 'Bus'),
+            Tab(text: 'Truck'),
+          ],
+        ),
       ),
       body: bookingsAsync.when(
         data: (response) => response.bookings.isEmpty
             ? const _EmptyState()
             : RefreshIndicator(
-                onRefresh: () async => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
+                onRefresh: () async => _refreshCurrentTab(),
                 child: ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                   itemCount: response.bookings.length,
@@ -75,7 +128,7 @@ class BookingsQueueScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => ref.read(bookingListControllerProvider.notifier).getBookings(BookingListRequest(type: 'ride')),
+                onPressed: _refreshCurrentTab,
                 child: const Text('Retry'),
               ),
             ],

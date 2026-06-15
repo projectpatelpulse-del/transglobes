@@ -60,7 +60,7 @@ app.use(cors({
   origin: true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Dev-Uid', 'X-Dev-Id', 'x-dev-uid', 'x-dev-id', 'X-Admin-Fallback-Auth', 'x-admin-fallback-auth']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Dev-Uid', 'X-Dev-Id', 'x-dev-uid', 'x-dev-id', 'X-Admin-Fallback-Auth', 'x-admin-fallback-auth', 'X-Request-Intercepted', 'x-request-intercepted']
 }));
 
 app.use(securityHeaders);

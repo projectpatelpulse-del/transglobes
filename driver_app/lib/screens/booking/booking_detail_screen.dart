@@ -1,3 +1,4 @@
+import 'package:driver_app/services/rest_api_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
@@ -28,6 +29,7 @@ class BookingDetailScreen extends ConsumerStatefulWidget {
 
 class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   BookingModel? _cachedBooking;
+  Future<BookingModel?>? _fetchFuture;
 
   @override
   void initState() {
@@ -35,6 +37,67 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(socketServiceProvider).joinRide(widget.bookingId);
     });
+    
+    // Check if the booking is already in local providers
+    final pending = ref.read(pendingBookingsProvider);
+    final active = ref.read(activeBookingsProvider);
+    final history = ref.read(historyBookingsProvider);
+    final allBookings = [...pending, ...active, ...history];
+    final found = allBookings.any((b) => b.id == widget.bookingId);
+    
+    if (!found) {
+      _fetchFuture = _loadBookingFromServer();
+    }
+  }
+
+  Future<BookingModel?> _loadBookingFromServer() async {
+    try {
+      final repo = ref.read(restApiRepositoryProvider);
+      final res = await repo.getBookingById(widget.bookingId);
+      if (res.success && res.data != null) {
+        ref.read(bookingProvider.notifier).addBooking(res.data!);
+        return res.data;
+      }
+    } catch (e) {
+      debugPrint('Error loading booking from server: $e');
+    }
+    return null;
+  }
+
+  Widget _buildNotFoundScreen(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.darkBg,
+      appBar: AppBar(
+        backgroundColor: AppTheme.darkSurface,
+        elevation: 0,
+        title: const Text('Trip Details', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w800)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: AppTheme.darkTextPrimary),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.info_outline, color: AppTheme.darkTextSecondary, size: 48),
+            const SizedBox(height: 16),
+            const Text('Trip not found or still loading...', style: TextStyle(color: Colors.white70, fontSize: 16)),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('GO BACK'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.neonGreen,
+                foregroundColor: AppTheme.darkBg,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -58,39 +121,31 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final displayBooking = booking ?? _cachedBooking;
 
     if (displayBooking == null) {
-      return Scaffold(
-        backgroundColor: AppTheme.darkBg,
-        appBar: AppBar(
-          backgroundColor: AppTheme.darkSurface,
-          elevation: 0,
-          title: const Text('Trip Details', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.w800)),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppTheme.darkTextPrimary),
-            onPressed: () => Navigator.pop(context),
-          ),
-        ),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.info_outline, color: AppTheme.darkTextSecondary, size: 48),
-              const SizedBox(height: 16),
-              const Text('Trip not found or still loading...', style: TextStyle(color: Colors.white70, fontSize: 16)),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('GO BACK'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.neonGreen,
-                  foregroundColor: AppTheme.darkBg,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      if (_fetchFuture != null) {
+        return FutureBuilder<BookingModel?>(
+          future: _fetchFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                backgroundColor: AppTheme.darkBg,
+                body: Center(
+                  child: CircularProgressIndicator(color: AppTheme.neonGreen),
                 ),
-              ),
-            ],
-          ),
-        ),
-      );
+              );
+            }
+            final fetched = snapshot.data;
+            if (fetched != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                setState(() {
+                  _cachedBooking = fetched;
+                });
+              });
+            }
+            return _buildNotFoundScreen(context);
+          },
+        );
+      }
+      return _buildNotFoundScreen(context);
     }
 
     return Scaffold(
@@ -565,7 +620,60 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
             ),
           ],
         ),
+        if (booking.status != 'pending') ...[
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 54,
+            child: OutlinedButton.icon(
+              onPressed: () => _showCancelTripDialog(context, ref, booking),
+              icon: const Icon(Icons.cancel_outlined, color: AppTheme.offlineRed, size: 20),
+              label: const Text('CANCEL RIDE', style: TextStyle(color: AppTheme.offlineRed, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 0.5)),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppTheme.offlineRed, width: 1.5),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ),
+        ],
       ],
+    );
+  }
+
+  void _showCancelTripDialog(BuildContext context, WidgetRef ref, BookingModel booking) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.darkSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('Cancel Ride', style: TextStyle(color: AppTheme.darkTextPrimary, fontWeight: FontWeight.bold)),
+        content: const Text('Are you sure you want to cancel this ride?', style: TextStyle(color: AppTheme.darkTextSecondary)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('NO', style: TextStyle(color: AppTheme.darkTextSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context); // Close dialog
+              try {
+                await ref.read(bookingProvider.notifier).updateStatus(booking.id, 'cancelled');
+                if (context.mounted) {
+                  Navigator.pop(context); // Go back
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Error cancelling ride: $e'), backgroundColor: AppTheme.offlineRed),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.offlineRed, foregroundColor: Colors.white),
+            child: const Text('YES, CANCEL'),
+          ),
+        ],
+      ),
     );
   }
 

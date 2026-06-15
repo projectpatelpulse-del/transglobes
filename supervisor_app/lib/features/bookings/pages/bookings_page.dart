@@ -15,6 +15,7 @@ class BookingsPage extends StatefulWidget {
 
 class _BookingsPageState extends State<BookingsPage> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  String _selectedCategory = 'All'; // 'All', 'Cabs', 'Bus', 'Truck'
 
   @override
   void initState() {
@@ -31,20 +32,36 @@ class _BookingsPageState extends State<BookingsPage> with SingleTickerProviderSt
     });
   }
 
+  List<dynamic> _filterBookings(List<dynamic> list) {
+    if (_selectedCategory == 'All') return list;
+    return list.where((b) {
+      final cat = (b['bookingCategory'] ?? b['type'] ?? '').toString().toLowerCase();
+      if (_selectedCategory == 'Cabs') return cat == 'cab' || cat == 'ride';
+      if (_selectedCategory == 'Bus') return cat == 'shuttle';
+      if (_selectedCategory == 'Truck') return cat == 'logistics';
+      return true;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         Container(
           color: Colors.white,
-          child: TabBar(
-            controller: _tabController,
-            labelColor: AppTheme.electricBlue,
-            unselectedLabelColor: AppTheme.slateGray,
-            indicatorColor: AppTheme.electricBlue,
-            tabs: const [
-              Tab(text: 'Pending Queue'),
-              Tab(text: 'Active Shipments'),
+          child: Column(
+            children: [
+              TabBar(
+                controller: _tabController,
+                labelColor: AppTheme.electricBlue,
+                unselectedLabelColor: AppTheme.slateGray,
+                indicatorColor: AppTheme.electricBlue,
+                tabs: const [
+                  Tab(text: 'Pending Queue'),
+                  Tab(text: 'Active Shipments'),
+                ],
+              ),
+              _buildCategoryFilters(),
             ],
           ),
         ),
@@ -61,9 +78,43 @@ class _BookingsPageState extends State<BookingsPage> with SingleTickerProviderSt
     );
   }
 
+  Widget _buildCategoryFilters() {
+    final categories = ['All', 'Cabs', 'Bus', 'Truck'];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: categories.map((cat) {
+          final isSelected = _selectedCategory == cat;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(cat),
+              selected: isSelected,
+              onSelected: (selected) {
+                if (selected) {
+                  setState(() {
+                    _selectedCategory = cat;
+                  });
+                }
+              },
+              selectedColor: AppTheme.electricBlue.withOpacity(0.15),
+              checkmarkColor: AppTheme.electricBlue,
+              labelStyle: TextStyle(
+                color: isSelected ? AppTheme.electricBlue : AppTheme.slateGray,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _buildQueueList() {
     final data = Provider.of<SupervisorDataProvider>(context);
-    final queue = data.queue;
+    final rawQueue = data.queue;
+    final queue = _filterBookings(rawQueue);
 
     if (data.isLoading) return const Center(child: CircularProgressIndicator());
     if (queue.isEmpty) return _buildEmptyState('No pending bookings in queue');
@@ -80,7 +131,8 @@ class _BookingsPageState extends State<BookingsPage> with SingleTickerProviderSt
 
   Widget _buildActiveList() {
     final data = Provider.of<SupervisorDataProvider>(context);
-    final shipments = data.activeShipments;
+    final rawShipments = data.activeShipments;
+    final shipments = _filterBookings(rawShipments);
 
     if (data.isLoading) return const Center(child: CircularProgressIndicator());
     if (shipments.isEmpty) return _buildEmptyState('No active shipments currently');

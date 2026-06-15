@@ -4,6 +4,7 @@ const ShuttleBooking = require('../models/ShuttleBooking');
 const Driver = require('../models/Driver');
 const Vehicle = require('../models/Vehicle');   //add Vehicle schemmea 
 const LiveTracking = require('../models/LiveTracking'); // add for for live Tracking 
+const History = require('../models/History');
 
 const generateOtp = () => Math.floor(1000 + Math.random() * 9000).toString();
 const populateSegmentOtps = (segments) => {
@@ -25,18 +26,34 @@ exports.queue = async (req, res) => {
         if (mode) filter.vehicleType = new RegExp(mode, 'i');
         if (urgency) filter.deliveryUrgency = urgency;
 
+        const cabFilter = { status: { $in: ['pending', 'accepted', 'on_the_way', 'ongoing', 'arrived'] } };
+        if (origin) cabFilter['locations.address'] = new RegExp(origin, 'i');
+        if (destination) cabFilter['locations.address'] = new RegExp(destination, 'i');
+        if (mode) cabFilter.rideMode = new RegExp(mode, 'i');
+
         const skip = (Number(page) - 1) * Number(limit);
-        const [logistics, shuttles] = await Promise.all([
-            LogisticsBooking.find(filter).sort({ createdAt: 1 }),
-            ShuttleBooking.find(filter).populate('routeId').sort({ createdAt: 1 }),
+        const [logistics, shuttles, cabs] = await Promise.all([
+            LogisticsBooking.find(filter).sort({ createdAt: -1 }),
+            ShuttleBooking.find(filter).populate('routeId').sort({ createdAt: -1 }),
+            History.find(cabFilter).populate('userId').sort({ createdAt: -1 }),
         ]);
 
         let bookings = [
             ...logistics.map(b => ({ ...b.toObject(), type: 'LOGISTICS' })),
-            ...shuttles.map(b => ({ ...b.toObject(), type: 'SHUTTLE' }))
+            ...shuttles.map(b => ({ ...b.toObject(), type: 'SHUTTLE' })),
+            ...cabs.map(b => ({
+                ...b.toObject(),
+                type: 'CAB',
+                bookingCategory: 'cab',
+                userName: b.userId?.name || 'Customer',
+                userPhone: b.mobileNumber || b.userId?.mobileNumber || '',
+                pickup: { address: b.locations?.[0]?.address || b.locations?.[0]?.title || '' },
+                dropoff: { address: b.locations?.[1]?.address || b.locations?.[1]?.title || '' },
+                vehicleType: b.vehicleType || b.rideMode || 'Cab',
+            }))
         ];
 
-        bookings.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        bookings.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         const total = bookings.length;
         const sliced = bookings.slice(skip, skip + Number(limit));
 
@@ -65,12 +82,22 @@ exports.claimBooking = async (req, res) => {
                 { new: true }
             );
         }
+        if (!booking) {
+            booking = await History.findOneAndUpdate(
+                { _id: req.params.bookingId, status: { $in: ['pending', 'accepted'] } },
+                update,
+                { new: true }
+            );
+        }
 
         // Idempotent success: if booking already claimed, don't fail with 404.
         if (!booking) {
             booking = await LogisticsBooking.findOne({ _id: req.params.bookingId, status: 'claimed' });
             if (!booking) {
                 booking = await ShuttleBooking.findOne({ _id: req.params.bookingId, status: 'claimed' });
+            }
+            if (!booking) {
+                booking = await History.findOne({ _id: req.params.bookingId, status: 'claimed' });
             }
             if (booking) {
                 return res.json({ success: true, message: 'Booking already claimed.', bookingId: booking._id });
@@ -92,6 +119,9 @@ exports.updateBooking = async (req, res) => {
         let booking = await LogisticsBooking.findByIdAndUpdate(bookingId, updates, { new: true });
         if (!booking) {
             booking = await ShuttleBooking.findByIdAndUpdate(bookingId, updates, { new: true });
+        }
+        if (!booking) {
+            booking = await History.findByIdAndUpdate(bookingId, updates, { new: true });
         }
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
         
@@ -270,12 +300,68 @@ exports.availableDrivers = async (req, res) => {
     }
 };
 
-exports.activeShipments = async (_req, res) => {
+exports.activeShipments = async (req, res) => {
     try {
-        const shipments = await LogisticsBooking.find({ status: { $in: ['processing', 'confirmed', 'in_transit'] } }).sort({ updatedAt: -1 });
-        return res.json({ success: true, shipments });
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        const [logistics, shuttles, cabs] = await Promise.all([
+            LogisticsBooking.find({ status: { $in: ['confirmed', 'processing', 'in_transit'] } })
+                .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate')
+                .lean(),
+            ShuttleBooking.find({ status: { $in: ['confirmed', 'processing', 'in_transit'] } })
+                .populate('driverId', 'name mobileNumber vehicleModel vehicleNumberPlate')
+                .lean(),
+            History.find({ status: { $in: ['accepted', 'on_the_way', 'arrived', 'ongoing'] } })
+                .populate('userId', 'name mobileNumber')
+                .lean(),
+        ]);
+
+        const taggedLogistics = logistics.map(b => ({
+            ...b,
+            type: 'LOGISTICS',
+            bookingCategory: 'logistics',
+            userName: b.userName || 'Customer',
+            userPhone: b.userPhone || '',
+            pickup: b.pickup || { address: b.pickupAddress || '' },
+            dropoff: b.dropoff || { address: b.receivedAddress || '' },
+            vehicleType: b.vehicleType || 'Truck',
+        }));
+
+        const taggedShuttles = shuttles.map(b => ({
+            ...b,
+            type: 'SHUTTLE',
+            bookingCategory: 'shuttle',
+            userName: b.userName || 'Customer',
+            userPhone: b.userPhone || '',
+            pickup: b.pickup || { address: b.pickupAddress || '' },
+            dropoff: b.dropoff || { address: b.receivedAddress || '' },
+            vehicleType: b.vehicleType || 'Shuttle',
+        }));
+
+        const taggedCabs = cabs.map(b => ({
+            ...b,
+            type: 'CAB',
+            bookingCategory: 'cab',
+            userName: b.userId?.name || b.userName || 'Customer',
+            userPhone: b.mobileNumber || b.userId?.mobileNumber || '',
+            pickup: { address: b.locations?.[0]?.address || b.locations?.[0]?.title || '' },
+            dropoff: { address: b.locations?.[1]?.address || b.locations?.[1]?.title || '' },
+            vehicleType: b.vehicleType || b.rideMode || 'Cab',
+        }));
+
+        const combined = [...taggedLogistics, ...taggedShuttles, ...taggedCabs].sort(
+            (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+        );
+
+        res.status(200).json({
+            success: true,
+            total: combined.length,
+            shipments: combined
+        });
+    } catch (error) {
+        console.error('Active Shipments Error:', error);
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
     }
 };
 

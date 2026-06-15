@@ -16,6 +16,7 @@ class SocketService {
   final _fareUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _connectionSuccessController = StreamController<Map<String, dynamic>>.broadcast();
   final _paymentRequestedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _rideCancelledController = StreamController<Map<String, dynamic>>.broadcast();
   final _rideStatusController = StreamController<Map<String, dynamic>>.broadcast();
 
   IO.Socket? get socket => _socket;
@@ -28,6 +29,7 @@ class SocketService {
   Stream<Map<String, dynamic>> get connectionSuccessStream => _connectionSuccessController.stream;
   Stream<Map<String, dynamic>> get paymentRequestedStream => _paymentRequestedController.stream;
   Stream<Map<String, dynamic>> get rideStatusStream => _rideStatusController.stream;
+  Stream<Map<String, dynamic>> get rideCancelledStream => _rideCancelledController.stream;
 
   void connect(String userId, {String? name}) {
     if (_socket != null) {
@@ -96,6 +98,13 @@ class SocketService {
       }
     });
 
+    _socket?.on("ride_cancelled", (data) {
+      print("Ride Cancelled Received via Socket: $data");
+      if (data is Map) {
+        _rideCancelledController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket?.onDisconnect((_) => print("Socket Disconnected"));
   }
 
@@ -150,5 +159,6 @@ class SocketService {
     _historyController.close();
     _newRideController.close();
     _rideStatusController.close();
+    _rideCancelledController.close();
   }
 }

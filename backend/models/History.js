@@ -91,7 +91,12 @@ const historySchema = new mongoose.Schema({
     logisticItems: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'LogisticGood'
-    }]
+    }],
+    routeId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Route',
+        default: null
+    }
 }, { timestamps: true });
 
 

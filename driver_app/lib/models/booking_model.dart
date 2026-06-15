@@ -151,18 +151,6 @@ class BookingModel {
         json['modeOfTravel']?.toString() ??
         json['vehicleType']?.toString();
 
-    String deriveVehicleType(String? rideMode) {
-      if (rideMode == null) return 'cab';
-      final m = rideMode.toLowerCase();
-      if (['pickup', 'mini_truck', 'container', 'flatbed', 'ace', 'pickup8ft', '3wheeler', 'truck', 'train', 'flight', 'ship', 'cargo', 'logistics', 'sea', 'sea cargo'].contains(m)) {
-        return 'truck';
-      }
-      if (['mini_bus', 'standard', 'luxury', 'sleeper', 'bus', 'shuttle'].contains(m)) {
-        return 'bus';
-      }
-      return 'cab';
-    }
-
     String resolveDispatchType() {
       final raw = (json['type'] ?? json['bookingCategory'] ?? json['displayType'] ?? '')
           .toString()
@@ -172,9 +160,31 @@ class BookingModel {
       if (raw == 'LOGISTICS' || raw.contains('LOGISTIC')) return 'LOGISTICS';
       if (json['locations'] is List && json['rideMode'] != null) return 'CAB';
       if (json['items'] is List && (json['items'] as List).isNotEmpty) {
-        return deriveVehicleType(mode) == 'bus' ? 'SHUTTLE' : 'LOGISTICS';
+        final m = mode?.toLowerCase() ?? '';
+        final isBus = ['mini_bus', 'standard', 'luxury', 'sleeper', 'bus', 'shuttle'].contains(m);
+        return isBus ? 'SHUTTLE' : 'LOGISTICS';
       }
       return 'CAB';
+    }
+
+    final dispatchType = resolveDispatchType();
+
+    String deriveVehicleType(String? rideMode, String dispatchType) {
+      if (rideMode == null) {
+        if (dispatchType == 'LOGISTICS') return 'truck';
+        if (dispatchType == 'SHUTTLE') return 'bus';
+        return 'cab';
+      }
+      final m = rideMode.toLowerCase();
+      if (['pickup', 'mini_truck', 'container', 'flatbed', 'ace', 'pickup8ft', '3wheeler', 'truck', 'train', 'flight', 'ship', 'cargo', 'logistics', 'sea', 'sea cargo'].contains(m)) {
+        return 'truck';
+      }
+      if (['mini_bus', 'standard', 'luxury', 'sleeper', 'bus', 'shuttle'].contains(m)) {
+        return 'bus';
+      }
+      if (dispatchType == 'LOGISTICS') return 'truck';
+      if (dispatchType == 'SHUTTLE') return 'bus';
+      return 'cab';
     }
 
     String mapStatus(String? s) {
@@ -207,7 +217,6 @@ class BookingModel {
 
     final pickupRaw = json['pickup'] ?? json['pickupAddress'];
     final dropRaw   = json['dropoff'] ?? json['dropAddress'] ?? json['receivedAddress'];
-    final dispatchType = resolveDispatchType();
 
     return BookingModel(
       id: json['_id'] ?? json['id'] ?? '',
@@ -220,7 +229,7 @@ class BookingModel {
           ? parseDouble(json['distanceKm'])
           : parseDouble(json['distance']?.toString().replaceAll(' km', '')),
       etaMinutes: parseInt(json['etaMinutes'], 10),
-      vehicleType: deriveVehicleType(mode),
+      vehicleType: deriveVehicleType(mode, dispatchType),
       subType: mode?.toUpperCase() ?? dispatchType,
       dispatchType: dispatchType,
       status: mapStatus(json['status']),

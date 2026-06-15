@@ -220,8 +220,12 @@ exports.getMyRides = async (req, res) => {
         const authEmail = req.user?.email || req.query?.email;
 
         let user = null;
+        const guestPhone = req.query?.phone || req.query?.mobileNumber || req.headers['x-guest-phone'];
+
         if (authUid) {
             user = await User.findOne({ $or: [{ uid: authUid }, { _id: authUid }] }).lean();
+        } else if (guestPhone) {
+            user = await User.findOne({ mobileNumber: guestPhone }).lean();
         }
 
         if (!user && authEmail) {
@@ -235,6 +239,8 @@ exports.getMyRides = async (req, res) => {
             historyQuery.userId = user._id;
         } else if (authUid && mongoose.Types.ObjectId.isValid(authUid)) {
             historyQuery.userId = authUid;
+        } else if (guestPhone) {
+            historyQuery.mobileNumber = guestPhone;
         }
 
         if (user?.uid) {
@@ -482,7 +488,8 @@ exports.getDriverBookings = async (req, res) => {
 // To save user's "input fill" (Ride Request / Booking)
 exports.createRideRequest = async (req, res) => {
     try {
-        const { mobileNumber, locations, rideMode, paymentMode, fare, distance, vehicleType, typeOfGood, helperCount, logisticItems } = req.body;
+                // const { mobileNumber, locations, rideMode, paymentMode, fare, distance, vehicleType, typeOfGood, helperCount, logisticItems } = req.body;
+                const { name, mobileNumber, locations, rideMode, paymentMode, fare, distance, vehicleType, typeOfGood, helperCount, logisticItems, routeId } = req.body;
 
         // Verify we have required fields
         if (!locations || !locations.pickup || !locations.dropoff || !rideMode || !fare) {
@@ -517,7 +524,8 @@ exports.createRideRequest = async (req, res) => {
             if (authUid && !user.uid) updateFields.uid = authUid;
             if (authEmail && !user.email) updateFields.email = authEmail;
             if (userPhone && !user.mobileNumber) updateFields.mobileNumber = userPhone;
-            if (req.user?.name && !user.name) updateFields.name = req.user.name;
+                        // if (req.user?.name && !user.name) updateFields.name = req.user.name;
+            if ((name || req.user?.name) && !user.name) updateFields.name = name || req.user?.name;
 
             if (Object.keys(updateFields).length) {
                 try {
@@ -535,7 +543,8 @@ exports.createRideRequest = async (req, res) => {
                 user = await User.create({
                     uid: authUid || undefined,
                     mobileNumber: userPhone || undefined,
-                    name: req.user?.name || '',
+                                        // name: req.user?.name || '',
+                    name: name || req.user?.name || 'Guest User',
                     email: authEmail || undefined,
                 });
                 console.log(`Auto-registered user: ${user._id}`);
@@ -581,6 +590,7 @@ exports.createRideRequest = async (req, res) => {
             typeOfGood,
             helperCount: helperCount || 0,
             logisticItems: logisticItems || [],
+            routeId: routeId || null,
             locations: [
                 {
                     type: "pickup",
@@ -618,6 +628,7 @@ exports.createRideRequest = async (req, res) => {
                 userId: user._id.toString(),
                 type: 'CAB',
                 bookingCategory: 'cab',
+                routeId: newRide.routeId ? newRide.routeId.toString() : null,
                 message: 'New cab ride requested',
             };
 
@@ -691,12 +702,60 @@ exports.getRideDetails = async (req, res) => {
 // return only pending rides (driver app uses this)
 exports.getPendingRides = async (req, res) => {
     try {
-        const rides = await History.find({ status: 'pending' })
+        const Driver = require("../models/Driver");
+        const Vehicle = require("../models/Vehicle");
+        const mongoose = require("mongoose");
+
+        let driverRoutes = [];
+        let hasVehicle = false;
+
+        if (req.user) {
+            const identifier = req.user.uid || req.user.id;
+            let currentDriver;
+            if (mongoose.Types.ObjectId.isValid(identifier)) {
+                currentDriver = await Driver.findById(identifier);
+            }
+            if (!currentDriver) {
+                currentDriver = await Driver.findOne({ uid: identifier });
+            }
+            if (!currentDriver) {
+                currentDriver = await Driver.findOne({ firebaseId: identifier });
+            }
+
+            if (currentDriver) {
+                const vehicle = await Vehicle.findOne({ driverId: currentDriver._id });
+                if (vehicle && vehicle.routes) {
+                    driverRoutes = vehicle.routes.map(r => r.toString());
+                    hasVehicle = true;
+                }
+            }
+        }
+
+        const recentTimeLimit = new Date(Date.now() - 24 * 60 * 60 * 1000); // 24 hours limit
+        const ridesQuery = { 
+            status: 'pending',
+            createdAt: { $gte: recentTimeLimit }
+        };
+        if (hasVehicle && driverRoutes.length > 0) {
+            ridesQuery.$or = [
+                { routeId: { $exists: false } },
+                { routeId: null },
+                { routeId: { $in: driverRoutes } }
+            ];
+        } else {
+            ridesQuery.$or = [
+                { routeId: { $exists: false } },
+                { routeId: null }
+            ];
+        }
+
+        const rides = await History.find(ridesQuery)
             .populate('userId', 'name')
-            .select('mobileNumber locations distance fare paymentMode status userId rideMode vehicleType typeOfGood createdAt');
+            .select('mobileNumber locations distance fare paymentMode status userId rideMode vehicleType typeOfGood createdAt routeId');
 
         const logisticsPending = await LogisticsBooking.find({
-            status: { $in: ['pending', 'pending_for_driver'] }
+            status: { $in: ['pending', 'pending_for_driver'] },
+            createdAt: { $gte: recentTimeLimit }
         }).select('userName userPhone pickup dropoff distanceKm totalPrice vehicleType status userId createdAt');
 
         const rideResponse = rides.map((ride) => ({
@@ -713,6 +772,7 @@ exports.getPendingRides = async (req, res) => {
             typeOfGood: ride.typeOfGood,
             status: ride.status,
             userId: ride.userId?._id || ride.userId,
+            routeId: ride.routeId,
             createdAt: ride.createdAt
         }));
 
@@ -1012,6 +1072,10 @@ exports.updateRideStatus = async (req, res) => {
                     status: ride.status,
                     driver: ride.driverSnapshot
                 });
+            }
+            if (status === 'cancelled' || ride.status === 'cancelled') {
+                req.io.emit("ride_cancelled", { rideId: ride._id.toString() });
+                req.io.emit("ride_assigned", { rideId: ride._id.toString() }); // fallback generic removal
             }
         }
 

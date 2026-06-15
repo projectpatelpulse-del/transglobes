@@ -1,6 +1,21 @@
+import 'package:flutter/foundation.dart';
+
 class ApiConfig {
-  static const String baseUrl = 'https://api.transgloble.com/api/supervisor';
-  // static const String baseUrl = 'http://localhost:8082/api/supervisor';
+  static const String _prodUrl = 'https://api.transgloble.com/api/supervisor';
+  static const String _devUrl = 'http://localhost:8082/api/supervisor';
+
+  static String get baseUrl {
+    if (kDebugMode) {
+      return _devUrl;
+    }
+    if (kIsWeb) {
+      final host = Uri.base.host.toLowerCase();
+      if (host.contains('localhost') || host.contains('127.0.0.1')) {
+        return _devUrl;
+      }
+    }
+    return _prodUrl;
+  }
   // Auth Endpoints
   static const String login = '/auth/login';
   static const String register = '/auth/register';

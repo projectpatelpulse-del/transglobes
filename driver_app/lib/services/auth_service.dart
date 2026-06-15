@@ -165,6 +165,7 @@ class AuthService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_restTokenKey, token);
     await prefs.setString(_restUserKey, jsonEncode(userData));
+    await prefs.setBool('is_logged_in', true);
     
     // Update local user state
     _localUser = MockUser(

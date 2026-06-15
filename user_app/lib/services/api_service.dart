@@ -45,6 +45,13 @@ class ApiService {
 
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
     final headers = await _getHeaders();
+    
+    // Interceptor for ride cancellation API
+    if (endpoint.contains('/cancel')) {
+      print('[INTERCEPTOR] Intercepting cancellation request for: $endpoint');
+      headers['x-request-intercepted'] = 'true';
+    }
+
     final url = '$baseUrl$endpoint';
 
     _logRequest('POST', url, headers, body);

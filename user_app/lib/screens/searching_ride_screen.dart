@@ -11,6 +11,7 @@ import 'ride_tracking_screen.dart';
 import '../services/ride_service.dart';
 import '../services/auth_service.dart';
 import '../providers/user_provider.dart';
+import '../services/rest_api_repository.dart';
 
 class SearchingRideScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> pickup;
@@ -303,7 +304,7 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.close, color: Colors.white),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
                       ),
                       const Expanded(
                         child: Text(
@@ -498,6 +499,72 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
     }
   }
 
+  Future<void> _cancelRide() async {
+    try {
+      final repo = ref.read(restApiRepositoryProvider);
+      final response = await repo.cancelBooking(
+        bookingId: widget.rideId, 
+        reason: 'User cancelled request',
+      );
+      if (mounted) {
+        if (response.success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Request cancelled successfully.')),
+          );
+          Navigator.pop(context); // Pop the searching screen
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to cancel request: ${response.message}')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error cancelling request: $e')),
+        );
+      }
+    }
+  }
+
+  void _showCancelDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: context.theme.cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.red),
+            const SizedBox(width: 8),
+            Text("Cancel Booking?", style: TextStyle(color: context.colors.textPrimary)),
+          ],
+        ),
+        content: Text(
+          "Are you sure you want to cancel this booking request?",
+          style: TextStyle(color: context.colors.textPrimary, fontSize: 16),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text("No", style: TextStyle(color: context.colors.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context); // Close dialog
+              _cancelRide();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text("Yes, Cancel", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFooter() {
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -507,7 +574,7 @@ class _SearchingRideScreenState extends ConsumerState<SearchingRideScreen> {
           _buildFareAdjustmentSection(),
           const SizedBox(height: 32),
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => _showCancelDialog(),
             style: TextButton.styleFrom(
               minimumSize: const Size(double.infinity, 56),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.white.withOpacity(0.2))),

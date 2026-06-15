@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../services/location_service.dart';
 import '../core/config.dart';
 import '../services/api_service.dart';
+import 'ride_booking_screen.dart';
 
 class LocationSearchScreen extends ConsumerStatefulWidget {
   final String title;
@@ -572,10 +573,26 @@ class _LocationSearchScreenState extends ConsumerState<LocationSearchScreen> {
                           child: ElevatedButton(
                             onPressed: (_pickupLatLng != null && _dropoffLatLng != null)
                                 ? () {
-                                    Navigator.pop(context, {
-                                      'pickup': {'name': _pickupController.text, 'lat': _pickupLatLng!.latitude, 'lng': _pickupLatLng!.longitude},
-                                      'dropoff': {'name': _dropoffController.text, 'lat': _dropoffLatLng!.latitude, 'lng': _dropoffLatLng!.longitude},
-                                    });
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => RideBookingScreen(
+                                          pickup: {
+                                            'name': _pickupController.text,
+                                            'address': _pickupController.text,
+                                            'lat': _pickupLatLng!.latitude,
+                                            'lng': _pickupLatLng!.longitude,
+                                          },
+                                          dropoff: {
+                                            'name': _dropoffController.text,
+                                            'address': _dropoffController.text,
+                                            'lat': _dropoffLatLng!.latitude,
+                                            'lng': _dropoffLatLng!.longitude,
+                                          },
+                                          serviceType: 'cab',
+                                        ),
+                                      ),
+                                    );
                                   }
                                 : null,
                             style: ElevatedButton.styleFrom(

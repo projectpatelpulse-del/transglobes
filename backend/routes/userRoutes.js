@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/userController');
-const {verifyToken}=require('../middlewares/authMiddleware'); //add this 
+const { verifyToken, optionalVerifyToken } = require('../middlewares/authMiddleware'); //add this 
 
 // Public routes for OTP-based registration
 
@@ -20,7 +20,7 @@ router.post('/fcm-token', userController.updateFCMToken);
 
 // GET /api/user/booking/:bookingId/driver-details
 // User calls this after driver accepts to see driver info
-router.get('/booking/:bookingId/driver-details', verifyToken, userController.getDriverDetailsForUser);
+router.get('/booking/:bookingId/driver-details', optionalVerifyToken, userController.getDriverDetailsForUser);
 
 
 // REGISTER

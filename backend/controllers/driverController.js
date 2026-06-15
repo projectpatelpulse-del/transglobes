@@ -89,6 +89,7 @@ const syncDriverData = async (req, res) => {
                 email: email.toLowerCase().trim(),
                 mobileNumber: mobileNumber || undefined,
                 status: 'pending',
+                isApproved: false,
                 isEmailVerified: true // Automatically verify since UI step is removed
             });
         }
@@ -554,6 +555,7 @@ const register = async (req, res) => {
             name,
             email: normalizedEmail,
             password,
+            isApproved: false,
             isEmailVerified: true, // Default to true as per request to skip verification
             aadharCardNumber: aadharCard,
             panCardNumber: panCard

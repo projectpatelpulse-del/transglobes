@@ -9,9 +9,24 @@ async function broadcastNewRideToOnlineDrivers(io, socketData, options = {}) {
         return { sent: 0 };
     }
 
-    const onlineDrivers = await Driver.find({ isOnline: true }).select('_id uid name').lean();
+    // Determine target online drivers. If routeId is present, restrict to drivers assigned to vehicles running on this route.
+    const routeId = socketData.routeId || options.routeId;
+    let onlineDrivers;
+
+    if (routeId) {
+        const Vehicle = require('../models/Vehicle');
+        const vehicles = await Vehicle.find({ routes: routeId }).select('driverId').lean();
+        const driverIds = vehicles.map(v => v.driverId?.toString()).filter(Boolean);
+        onlineDrivers = await Driver.find({
+            isOnline: true,
+            _id: { $in: driverIds }
+        }).select('_id uid name fcmToken').lean();
+    } else {
+        onlineDrivers = await Driver.find({ isOnline: true }).select('_id uid name fcmToken').lean();
+    }
+
     if (!onlineDrivers.length) {
-        console.log('[DISPATCH] No online drivers to notify');
+        console.log(`[DISPATCH] No online drivers to notify for route: ${routeId || 'all'}`);
         return { sent: 0 };
     }
 
@@ -27,18 +42,23 @@ async function broadcastNewRideToOnlineDrivers(io, socketData, options = {}) {
         const label = socketData.type === 'CAB' || socketData.type === 'RETAIL'
             ? 'New cab ride'
             : (socketData.type === 'SHUTTLE' ? 'New shuttle job' : 'New logistics job');
-        await notifyAllDrivers({
-            title: options.pushTitle || label,
-            body: options.pushBody || `${socketData.pick || 'Pickup'} → ${socketData.drop || 'Drop'}`,
-            data: {
-                rideId: String(socketData.id || ''),
-                type: String(socketData.type || 'CAB'),
-                bookingCategory: String(socketData.bookingCategory || socketData.type || ''),
-            },
-        });
+        
+        const tokens = onlineDrivers.map(d => d.fcmToken).filter(t => t);
+        if (tokens.length > 0) {
+            const { sendPushNotification } = require('./notificationService');
+            await sendPushNotification(tokens, {
+                title: options.pushTitle || label,
+                body: options.pushBody || `${socketData.pick || 'Pickup'} → ${socketData.drop || 'Drop'}`,
+                data: {
+                    rideId: String(socketData.id || ''),
+                    type: String(socketData.type || 'CAB'),
+                    bookingCategory: String(socketData.bookingCategory || socketData.type || ''),
+                },
+            });
+        }
     }
 
-    console.log(`[DISPATCH] new_ride sent to ${onlineDrivers.length} online driver(s) (${socketData.type})`);
+    console.log(`[DISPATCH] new_ride sent to ${onlineDrivers.length} online driver(s) (${socketData.type}) for route: ${routeId || 'all'}`);
     return { sent: onlineDrivers.length };
 }
 

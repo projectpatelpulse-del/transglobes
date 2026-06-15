@@ -22,6 +22,7 @@ class DriverData {
   final String name;
   final String phone;
   final String email;
+  final String? photo;
   final String vehicleType;
   final String? vehicleModel;
   final String? vehicleNumberPlate;
@@ -45,6 +46,7 @@ class DriverData {
     required this.name,
     required this.phone,
     required this.email,
+    this.photo,
     required this.vehicleType,
     this.vehicleModel,
     this.vehicleNumberPlate,
@@ -70,6 +72,7 @@ class DriverData {
       name: json['name'] ?? '',
       phone: json['mobileNumber'] ?? json['phone'] ?? '',
       email: json['email'] ?? '',
+      photo: json['photo'],
       vehicleType: json['vehicleType'] ?? json['vehicleModel'] ?? '',
       vehicleModel: json['vehicleModel'],
       vehicleNumberPlate: json['vehicleNumberPlate'],

@@ -90,6 +90,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   late Animation<double> _bannerFade;
   StreamSubscription? _newRideSub;
   StreamSubscription? _rideAssignedSub;
+  StreamSubscription? _rideCancelledSub;
   StreamSubscription? _fareUpdatedSub;
   StreamSubscription? _connectionSub;
   StreamSubscription<Position>? _positionSub;
@@ -162,13 +163,40 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
         }
         if (ref.read(currentRideRequestProvider) != null) return;
 
-        final firstRide = next.first;
+        final currentVehicleType = ref.read(vehicleTypeProvider).name; // 'cab', 'truck', 'bus'
+        final filteredNext = next.where((b) => b.vehicleType == currentVehicleType).toList();
+        if (filteredNext.isEmpty) return;
+
+        final firstRide = filteredNext.first;
         debugPrint('[DISPATCH] Polling surfaced ride ${firstRide.id} (${firstRide.dispatchType})');
 
         ref.read(currentRideRequestProvider.notifier).setRide(firstRide.toRideRequestMap());
         ref.read(showRequestProvider.notifier).show();
       } catch (e) {
         debugPrint('Error in incoming ride listener: $e');
+      }
+    });
+
+    // Handle vehicle type switching to update or hide current ride request card
+    ref.listenManual(vehicleTypeProvider, (previous, next) {
+      final currentRide = ref.read(currentRideRequestProvider);
+      if (currentRide != null) {
+        final bookingVehicleType = currentRide['vehicleType']?.toString().toLowerCase() ?? 'cab';
+        if (bookingVehicleType != next.name) {
+          ref.read(showRequestProvider.notifier).hide();
+          ref.read(currentRideRequestProvider.notifier).setRide(null);
+        }
+      }
+      
+      // Auto-promote first matching pending request for new vehicle tab
+      final pending = ref.read(incomingRideRequestsProvider);
+      final currentVehicleType = next.name;
+      final filteredPending = pending.where((b) => b.vehicleType == currentVehicleType).toList();
+      if (filteredPending.isNotEmpty &&
+          ref.read(driverStatusProvider) == DriverStatus.available &&
+          ref.read(currentRideRequestProvider) == null) {
+        ref.read(currentRideRequestProvider.notifier).setRide(filteredPending.first.toRideRequestMap());
+        ref.read(showRequestProvider.notifier).show();
       }
     });
 
@@ -211,7 +239,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
           final newBooking = BookingModel.fromJson(data);
           ref.read(bookingProvider.notifier).addIncomingRequest(newBooking);
 
-          if (ref.read(driverStatusProvider) == DriverStatus.available) {
+          final currentVehicleType = ref.read(vehicleTypeProvider).name; // 'cab', 'truck', 'bus'
+          if (ref.read(driverStatusProvider) == DriverStatus.available &&
+              newBooking.vehicleType == currentVehicleType) {
             ref.read(currentRideRequestProvider.notifier).setRide(
                   Map<String, dynamic>.from(data as Map),
                 );
@@ -229,6 +259,17 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
         if (currentRide != null && currentRide['id']?.toString() == takenId) {
           print(
               "Hiding ride request card as it was assigned to another driver");
+          ref.read(showRequestProvider.notifier).hide();
+          ref.read(currentRideRequestProvider.notifier).setRide(null);
+        }
+      });
+
+      _rideCancelledSub?.cancel();
+      _rideCancelledSub = socketService.rideCancelledStream.listen((data) {
+        final currentRide = ref.read(currentRideRequestProvider);
+        final cancelledId = data['rideId']?.toString() ?? data['bookingId']?.toString();
+        if (currentRide != null && currentRide['id']?.toString() == cancelledId) {
+          print("Hiding ride request card as it was cancelled by user");
           ref.read(showRequestProvider.notifier).hide();
           ref.read(currentRideRequestProvider.notifier).setRide(null);
         }
@@ -275,6 +316,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
   void dispose() {
     _newRideSub?.cancel();
     _rideAssignedSub?.cancel();
+    _rideCancelledSub?.cancel();
     _fareUpdatedSub?.cancel();
     _connectionSub?.cancel();
     _mapController.dispose();

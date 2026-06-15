@@ -8,6 +8,7 @@ const ShuttleBooking = require('../models/ShuttleBooking');
 const Complaint = require('../models/Complaint');
 const Vehicle = require('../models/Vehicle');
 const ServiceCategory = require('../models/ServiceCategory');
+const History = require('../models/History');
 const Route = require('../models/Route');
 const Review = require('../models/Review');
 const DelayLog = require('../models/DelayLog');
@@ -490,24 +491,34 @@ const getAllBookings = async (req, res) => {
             return res.status(200).json({ success: true, bookings });
         }
         if (type === 'ride') {
-            const rawBookings = await Booking.find().populate('userId driverId').sort({ createdAt: -1 });
+            const rawBookings = await History.find().populate('userId driverId').sort({ createdAt: -1 });
             bookings = rawBookings.map(b => ({
                 ...b.toObject(),
                 bookingId: b._id,
                 type: 'ride',
-                pickup: b.pickupLocation || '',
-                drop: b.dropoffLocation || '',
+                pickup: b.locations?.[0]?.address || b.locations?.[0]?.title || b.pickupLocation || '',
+                drop: b.locations?.[1]?.address || b.locations?.[1]?.title || b.dropoffLocation || '',
+                pickupLocation: b.locations?.[0]?.address || b.locations?.[0]?.title || b.pickupLocation || '',
+                dropoffLocation: b.locations?.[1]?.address || b.locations?.[1]?.title || b.dropoffLocation || '',
             }));
             return res.status(200).json({ success: true, bookings });
         }
 
         const [rides, logistics, shuttles] = await Promise.all([
-            Booking.find().populate('userId driverId').sort({ createdAt: -1 }),
+            History.find().populate('userId driverId').sort({ createdAt: -1 }),
             LogisticsBooking.find().sort({ createdAt: -1 }),
             ShuttleBooking.find().populate('routeId').sort({ createdAt: -1 }),
         ]);
 
-        const formattedRides = rides.map(b => ({ ...b.toObject(), bookingId: b._id, type: 'ride', pickup: b.pickupLocation, drop: b.dropoffLocation }));
+        const formattedRides = rides.map(b => ({
+            ...b.toObject(),
+            bookingId: b._id,
+            type: 'ride',
+            pickup: b.locations?.[0]?.address || b.locations?.[0]?.title || b.pickupLocation || '',
+            drop: b.locations?.[1]?.address || b.locations?.[1]?.title || b.dropoffLocation || '',
+            pickupLocation: b.locations?.[0]?.address || b.locations?.[0]?.title || b.pickupLocation || '',
+            dropoffLocation: b.locations?.[1]?.address || b.locations?.[1]?.title || b.dropoffLocation || '',
+        }));
         const formattedLogistics = logistics.map(b => ({ ...b.toObject(), bookingId: b._id, type: 'logistics', pickup: b.pickup?.address, drop: b.dropoff?.address }));
         const formattedShuttles = shuttles.map(b => ({ ...b.toObject(), bookingId: b._id, type: 'shuttle', pickup: b.pickupLocation, drop: b.dropoffLocation }));
 
@@ -546,6 +557,7 @@ const updateBookingStatus = async (req, res) => {
         if (action === 'cancel') update.status = 'cancelled';
 
         let booking = await Booking.findByIdAndUpdate(bookingId, update, { new: true });
+        if (!booking) booking = await History.findByIdAndUpdate(bookingId, update, { new: true });
         if (!booking) booking = await LogisticsBooking.findByIdAndUpdate(bookingId, update, { new: true });
         if (!booking) booking = await ShuttleBooking.findByIdAndUpdate(bookingId, update, { new: true });
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });

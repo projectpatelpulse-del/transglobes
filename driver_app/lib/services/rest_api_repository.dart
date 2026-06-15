@@ -199,4 +199,17 @@ class RestApiRepository {
     });
     return ApiResponse<void>.fromJson(response, (_) {});
   }
+
+  Future<ApiResponse<BookingModel>> getBookingById(String bookingId) async {
+    final response = await _api.getWithFallback(
+      '/rides/$bookingId',
+      '/ride/rides/$bookingId',
+    );
+    final bookingData = response['data'] ?? response;
+    return ApiResponse<BookingModel>(
+      success: response['success'] ?? (bookingData != null),
+      message: response['message'] ?? '',
+      data: bookingData != null ? BookingModel.fromJson(Map<String, dynamic>.from(bookingData)) : null,
+    );
+  }
 }
